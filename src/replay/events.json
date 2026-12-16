@@ -1,0 +1,7 @@
+[
+  {"meetingId":7,"sequenceNo":1,"type":"ELEMENT_CREATED","elementId":21,"payload":{"text":"가입 화면","x":12,"y":18}},
+  {"meetingId":7,"sequenceNo":2,"type":"CHAT","messageId":31,"payload":{"text":"가입 화면을 오른쪽으로 옮길까요?"}},
+  {"meetingId":7,"sequenceNo":3,"type":"ELEMENT_MOVED","elementId":21,"payload":{"x":58,"y":46}},
+  {"meetingId":7,"sequenceNo":4,"type":"CHAT","messageId":32,"payload":{"text":"옮겼어요. 이전 메시지를 누르면 원래 위치를 볼 수 있어요."}},
+  {"meetingId":7,"sequenceNo":5,"type":"ELEMENT_DELETED","elementId":21}
+]

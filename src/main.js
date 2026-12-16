@@ -7,6 +7,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', component: Home },
+    { path: '/replay', component: () => import('./replay/Replay.vue') },
   ],
 })
 
