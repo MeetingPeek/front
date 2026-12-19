@@ -19,4 +19,10 @@ npm run dev
 
 로그인 화면은 back의 인증 API를 호출합니다. back을 `http://localhost:8080`에서 실행하고 front를 `http://localhost:5173`에서 엽니다. back의 `AUTH_FRONTEND_ORIGIN`과 front 주소가 같아야 구글 콜백과 가입 쿠키가 동작합니다. back 주소가 다르면 `.env.example`을 참고해 `.env.local`에 `VITE_API_BASE_URL`을 적습니다. 연동 순서와 오류 코드는 back의 `docs/auth.md`에 있습니다.
 
-배포용 파일은 `npm run build`로 생성하고 `npm run preview`로 확인합니다.
+## 워크스페이스 채팅
+
+로그인하면 워크스페이스의 공용 채팅이 열립니다. `+` 버튼으로 워크스페이스를 만든 뒤 메시지를 보내거나 멤버 초대 링크를 발급할 수 있습니다. 캔버스 탭에서는 같은 공용 채팅을 오른쪽에 띄웁니다. 캔버스 편집은 현재 브라우저에서만 동작합니다.
+
+Vite는 로컬에서 `/api`와 `/ws`를 back으로 전달합니다. 채팅 연결을 위해 back의 `CHAT_ALLOWED_ORIGIN`을 실제 브라우저 주소에 맞춰 주세요. 기본 개발 주소는 `http://localhost:5173`입니다.
+
+배포용 파일은 `npm run build`로 생성하고 `npm run preview -- --port 5173`으로 확인합니다. 배포 환경에서는 프론트 주소의 `/api`와 `/ws`를 back으로 전달하고 `/ws`의 WebSocket 업그레이드를 허용합니다. 프론트 경로는 `index.html`로 연결합니다. 빌드할 때 `VITE_API_BASE_URL`을 지정하면 브라우저가 해당 주소로 직접 요청하므로, 별도 출처라면 back에서 채팅 REST CORS와 WebSocket Origin을 허용해야 합니다.

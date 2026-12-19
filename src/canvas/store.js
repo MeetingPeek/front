@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { applyOp } from './ops.js'
 
 // 캔버스 요소의 원본 상태. 컴포넌트는 읽기만 하고, 바꿀 때는 apply(op)만 부른다.
-export const useCanvasStore = defineStore('canvas', () => {
+function canvasState() {
   const elements = ref({})
   // 그리는 순서. 앞이 아래, 뒤가 위다.
   const order = ref([])
@@ -19,4 +19,9 @@ export const useCanvasStore = defineStore('canvas', () => {
   }
 
   return { elements, order, list, apply, reset }
-})
+}
+
+export const useCanvasStore = defineStore('canvas', canvasState)
+export const useWorkspaceCanvas = (userId, roomId) => defineStore(
+  'canvas:' + userId + ':' + roomId, canvasState,
+)()
