@@ -1,0 +1,77 @@
+.meeting-list {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  margin-right: clamp(14px, 3.2vw, 42px);
+  padding: 24px 0;
+}
+
+.meeting-list-heading, .meeting-board-heading, .meeting-rows li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.meeting-list-heading { justify-content: space-between; margin-bottom: 12px; }
+.meeting-list-heading h2 span { margin-left: 4px; color: var(--chat-muted); font-size: 13px; }
+.meeting-list .meeting-rows { padding: 0; list-style: none; }
+.meeting-rows li { min-width: 0; padding: 4px 6px; border-bottom: 1px solid var(--chat-line); }
+.meeting-rows li:hover { background: #f7f6f1; }
+.meeting-row-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 9px 2px;
+}
+.meeting-row-title { flex: 1; overflow-wrap: anywhere; font-weight: 700; }
+.meeting-row-meta { display: flex; gap: 8px; color: var(--chat-muted); white-space: nowrap; }
+.meeting-row-meta span { max-width: 100px; overflow: hidden; text-overflow: ellipsis; }
+.meeting-row-meta span::after { content: ' ·'; }
+.meeting-row-actions { display: flex; flex: none; gap: 2px; }
+.meeting-row-actions .chat-quiet { min-width: 34px; min-height: 34px; padding: 5px; }
+.meeting-row-actions .chat-icon { width: 18px; height: 18px; }
+.meeting-delete-icon:hover { color: var(--chat-red); }
+
+.meeting-list-empty, .meeting-board-status {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  text-align: center;
+  color: var(--chat-muted);
+}
+.meeting-list-empty { min-height: 240px; padding: 24px; }
+.meeting-empty-mark {
+  display: grid;
+  place-items: center;
+  width: 66px;
+  height: 62px;
+  background: #a8e7ca;
+  color: var(--chat-ink);
+  border: 2px solid var(--chat-ink);
+  border-radius: 16px;
+  box-shadow: 3px 3px var(--chat-ink);
+  rotate: -6deg;
+}
+.meeting-empty-mark .chat-icon { width: 30px; height: 30px; }
+.meeting-list-status { display: grid; justify-items: start; gap: 10px; padding: 14px 0; color: var(--chat-muted); }
+.chat-app .meeting-delete-button { color: var(--chat-red); background: #fff0f1; border-color: var(--chat-red); }
+.chat-app .meeting-delete-button:hover:enabled { background: #ffdde1; }
+
+.meeting-board { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.meeting-board-heading { min-height: 56px; padding: 6px 16px; border-bottom: 1px solid var(--chat-line); }
+.meeting-board-heading .chat-quiet { flex: none; font-size: 13px; }
+.meeting-board-heading h2 { min-width: 0; overflow-wrap: anywhere; }
+.meeting-board-status { flex: 1; padding: 16px; }
+
+@media (max-width: 760px) {
+  .meeting-list { margin-right: 0; padding-block: 14px; }
+  .meeting-rows li { gap: 2px; padding-inline: 2px; }
+  .meeting-row-link { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 2px 7px; }
+  .meeting-row-meta { grid-column: 2; flex-wrap: wrap; column-gap: 5px; white-space: normal; }
+  .meeting-row-title { font-size: 14px; }
+  .meeting-board { flex-basis: 46%; }
+  .meeting-board-heading { padding-inline: 8px; gap: 6px; min-height: 42px; }
+}

@@ -5,6 +5,8 @@ import { useAuthStore } from '../auth/store.js'
 import { createRoom, issueInvite, listMembers, listRooms } from './api.js'
 import ChatIcon from './ChatIcon.vue'
 import ChatPanel from './ChatPanel.vue'
+import MeetingList from '../meeting/MeetingList.vue'
+import MeetingBoard from '../meeting/MeetingBoard.vue'
 import logo from '../logo.png'
 import './chat.css'
 
@@ -29,7 +31,10 @@ const busy = ref(false)
 let memberRequest = 0
 
 const roomId = computed(() => Number(route.params.id))
-const boardOpen = computed(() => route.query.view === 'canvas')
+const meetingId = computed(() => route.name === 'workspace-meeting' ? Number(route.params.meetingId) : null)
+const boardOpen = computed(() => meetingId.value !== null || route.query.view === 'canvas')
+const chatOpen = computed(() => !boardOpen.value && route.query.view === 'chat')
+const meetingsOpen = computed(() => !boardOpen.value && !chatOpen.value)
 const room = computed(() => rooms.value.find(item => item.chatroomId === roomId.value))
 const palettes = ['tile-sun', 'tile-sky', 'tile-mint', 'tile-pink']
 const roomLocation = id => ({ name: 'workspace-chat', params: { id } })
@@ -80,15 +85,25 @@ watch(roomId, () => {
   void refreshMembers()
 })
 
+watch(meetingsOpen, open => {
+  if (open && room.value) void refreshMembers()
+})
+
 onMounted(() => {
   void refreshRooms()
   if (roomId.value) void refreshMembers()
 })
 
+function refreshWorkspace() {
+  void refreshRooms()
+  void refreshMembers()
+}
+
 function onRoomEvent(event) {
   if (event.type === 'ROOM_DELETED' || (event.type === 'MEMBER_LEFT' && event.userId === auth.user.userId)) {
     void refreshRooms()
   } else if (event.chatroomId === roomId.value) {
+    if (event.type === 'OWNER_CHANGED') void refreshRooms()
     void refreshMembers()
   }
 }
@@ -189,12 +204,12 @@ async function logout() {
           </button>
         </div>
         <div class="workspace-tabs">
-          <RouterLink :to="{ ...roomLocation(roomId), query: { view: 'canvas' } }" class="workspace-tab"
-            :class="{ 'tab-selected': boardOpen }" :aria-current="boardOpen ? 'page' : 'false'">
-            <ChatIcon name="board" />캔버스
+          <RouterLink :to="roomLocation(roomId)" class="workspace-tab"
+            :class="{ 'tab-selected': meetingsOpen || meetingId !== null }" :aria-current="meetingsOpen ? 'page' : 'false'">
+            <ChatIcon name="board" />회의 목록
           </RouterLink>
-          <RouterLink :to="roomLocation(roomId)" class="workspace-tab" :class="{ 'tab-selected': !boardOpen }"
-            :aria-current="!boardOpen ? 'page' : 'false'">
+          <RouterLink :to="{ ...roomLocation(roomId), query: { view: 'chat' } }" class="workspace-tab"
+            :class="{ 'tab-selected': chatOpen }" :aria-current="chatOpen ? 'page' : 'false'">
             <ChatIcon name="chat" />공용 채팅
           </RouterLink>
           <button v-if="!boardOpen" type="button" class="chat-quiet members-toggle" :aria-expanded="showMembers"
@@ -202,11 +217,17 @@ async function logout() {
         </div>
 
         <div class="workspace-chat-body" :class="{ 'workspace-board-open': boardOpen }">
-          <section v-if="boardOpen" class="workspace-canvas" aria-label="캔버스">
+          <MeetingList v-if="meetingsOpen" :key="roomId" :room-id="roomId" :token="auth.token"
+            :can-manage="(members.find(member => member.owner)?.userId ?? room.ownerId) === auth.user.userId"
+            @expired="expire" @workspace-changed="refreshWorkspace" />
+          <MeetingBoard v-else-if="meetingId !== null" :key="roomId + ':' + meetingId"
+            :room-id="roomId" :meeting-id="meetingId" :token="auth.token" :user-id="auth.user.userId"
+            @expired="expire" @workspace-changed="refreshWorkspace" />
+          <section v-else-if="boardOpen" class="workspace-canvas" aria-label="캔버스">
             <CanvasView :key="roomId" :workspace-id="roomId" :user-id="auth.user.userId" />
             <small class="workspace-canvas-note">이 브라우저에서만 편집할 수 있어요</small>
           </section>
-          <ChatPanel :key="roomId" :room-id="roomId" :user="auth.user" :token="auth.token" :members="members"
+          <ChatPanel v-if="boardOpen || chatOpen" :key="roomId" :room-id="roomId" :user="auth.user" :token="auth.token" :members="members"
             @expired="expire" @room-event="onRoomEvent" @room-unavailable="refreshRooms" />
           <aside v-if="!boardOpen" id="workspace-members" class="workspace-members" :class="{ 'members-open': showMembers }" aria-label="워크스페이스 멤버">
             <h2>멤버 <span>{{ members.length }}</span></h2>

@@ -22,6 +22,8 @@ function canvasState() {
 }
 
 export const useCanvasStore = defineStore('canvas', canvasState)
-export const useWorkspaceCanvas = (userId, roomId) => defineStore(
-  'canvas:' + userId + ':' + roomId, canvasState,
-)()
+export const useWorkspaceCanvas = (userId, roomId, meetingId) => {
+  const workspaceKey = 'canvas:' + userId + ':' + roomId
+  const key = meetingId == null ? workspaceKey : workspaceKey + ':meeting:' + meetingId
+  return defineStore(key, canvasState)()
+}

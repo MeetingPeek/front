@@ -18,9 +18,12 @@ const SIZE = {
 
 const props = defineProps({
   workspaceId: { type: Number, default: null },
+  meetingId: { type: Number, default: null },
   userId: { type: Number, default: null },
 })
-const store = props.workspaceId == null ? useCanvasStore() : useWorkspaceCanvas(props.userId, props.workspaceId)
+const store = props.workspaceId == null
+  ? useCanvasStore()
+  : useWorkspaceCanvas(props.userId, props.workspaceId, props.meetingId)
 const tool = ref('select')
 const selectedId = ref(null)
 const board = ref(null)
