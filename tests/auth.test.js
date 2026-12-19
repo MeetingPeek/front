@@ -1,0 +1,141 @@
+import test, { beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { createPinia, setActivePinia } from 'pinia'
+
+// 브라우저 sessionStorage 대신 쓰는 메모리 저장소. 스토어를 import하기 전에 준비합니다.
+const memory = new Map()
+globalThis.sessionStorage = {
+  getItem: k => (memory.has(k) ? memory.get(k) : null),
+  setItem: (k, v) => memory.set(k, String(v)),
+  removeItem: k => memory.delete(k),
+}
+
+const { ApiError, request } = await import('../src/http.js')
+const { useAuthStore, safePath } = await import('../src/auth/store.js')
+const { authGuard } = await import('../src/auth/routes.js')
+const { fieldsFor } = await import('../src/auth/form.js')
+
+const ME = { userId: 5, loginId: 'jiho', nickname: '지호' }
+const TOKEN = { accessToken: 'jwt-1', tokenType: 'Bearer', expiresIn: 900 }
+
+// 경로별 응답을 정해 두고, 받은 요청을 기록하는 가짜 fetch
+let calls
+function serve(routes) {
+  calls = []
+  globalThis.fetch = async (url, init) => {
+    const path = new URL(url).pathname
+    calls.push({ path, method: init.method, auth: init.headers.Authorization, body: init.body && JSON.parse(init.body), credentials: init.credentials })
+    const [status, body] = routes[`${init.method} ${path}`] ?? [404, { code: 'NOT_FOUND', message: '없음' }]
+    return new Response(body === undefined ? null : JSON.stringify(body), { status })
+  }
+}
+
+function freshStore() {
+  setActivePinia(createPinia())
+  return useAuthStore()
+}
+
+beforeEach(() => memory.clear())
+
+test('성공 응답은 데이터를, 204는 null을, 실패는 code와 message를 담은 ApiError를 준다', async () => {
+  serve({
+    'GET /api/user/me': [200, ME],
+    'POST /api/user/logout': [204],
+    'POST /api/user/login': [401, { code: 'INVALID_CREDENTIALS', message: '아이디 또는 비밀번호를 확인해 주세요.' }],
+  })
+  assert.deepEqual(await request('/api/user/me', { token: 't' }), ME)
+  assert.equal(calls[0].auth, 'Bearer t')
+  assert.equal(calls[0].credentials, 'include')
+  assert.equal(await request('/api/user/logout', { method: 'POST' }), null)
+  await assert.rejects(request('/api/user/login', { method: 'POST', body: {} }), e =>
+    e instanceof ApiError && e.status === 401 && e.code === 'INVALID_CREDENTIALS')
+})
+
+test('서버에 닿지 않으면 NETWORK_ERROR', async () => {
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch') }
+  await assert.rejects(request('/api/user/me'), e => e.code === 'NETWORK_ERROR' && e.status === 0)
+})
+
+test('오류 코드에 맞는 입력칸을 표시한다', () => {
+  assert.deepEqual(fieldsFor('INVALID_CREDENTIALS'), ['loginId', 'password'])
+  assert.deepEqual(fieldsFor('LOGIN_ID_ALREADY_EXISTS'), ['loginId'])
+  assert.deepEqual(fieldsFor('SIGNUP_SESSION_INVALID'), [])
+})
+
+test('로그인하면 토큰을 저장하고 /me로 사용자를 확인한다', async () => {
+  serve({ 'POST /api/user/login': [200, TOKEN], 'GET /api/user/me': [200, ME] })
+  const auth = freshStore()
+  await auth.login({ loginId: 'jiho', password: 'pw' })
+  assert.deepEqual(calls.map(c => c.path), ['/api/user/login', '/api/user/me'])
+  assert.deepEqual(calls[0].body, { loginId: 'jiho', password: 'pw' })
+  assert.equal(calls[1].auth, 'Bearer jwt-1')
+  assert.equal(auth.isLoggedIn, true)
+  assert.equal(sessionStorage.getItem('meetingpeek.token'), 'jwt-1')
+})
+
+test('가입과 구글 교환도 같은 방식으로 로그인 상태가 된다', async () => {
+  serve({ 'POST /api/user/signup': [201, TOKEN], 'POST /api/user/login/google/exchange': [200, TOKEN], 'GET /api/user/me': [200, ME] })
+  const a = freshStore()
+  await a.signup({ loginId: 'jiho', password: 'pw', nickname: '지호' })
+  assert.equal(a.user.nickname, '지호')
+  const b = freshStore()
+  b.clear()
+  await b.exchangeGoogle()
+  assert.equal(b.isLoggedIn, true)
+})
+
+test('/me가 실패하면 받은 토큰도 버린다', async () => {
+  serve({ 'POST /api/user/login': [200, TOKEN], 'GET /api/user/me': [401, { code: 'UNAUTHORIZED', message: '다시 로그인해 주세요.' }] })
+  const auth = freshStore()
+  await assert.rejects(auth.login({ loginId: 'jiho', password: 'pw' }))
+  assert.equal(auth.isLoggedIn, false)
+  assert.equal(sessionStorage.getItem('meetingpeek.token'), null)
+})
+
+test('로그아웃은 서버가 실패해도 이 브라우저의 로그인을 지운다', async () => {
+  serve({ 'POST /api/user/logout': [500, { code: 'X', message: 'x' }] })
+  sessionStorage.setItem('meetingpeek.token', 'jwt-1')
+  const auth = freshStore()
+  auth.user = ME
+  await auth.logout()
+  assert.equal(calls[0].auth, 'Bearer jwt-1')
+  assert.equal(auth.isLoggedIn, false)
+  assert.equal(sessionStorage.getItem('meetingpeek.token'), null)
+})
+
+test('가드: 저장된 토큰이 있으면 /me로 복구하고, 401이면 로그인 화면으로 보낸다', async () => {
+  const protectedPage = { fullPath: '/canvas', meta: {} }
+
+  serve({ 'GET /api/user/me': [200, ME] })
+  sessionStorage.setItem('meetingpeek.token', 'jwt-1')
+  assert.equal(await authGuard(protectedPage, freshStore()), true)
+
+  serve({ 'GET /api/user/me': [401, { code: 'UNAUTHORIZED', message: '다시 로그인해 주세요.' }] })
+  sessionStorage.setItem('meetingpeek.token', 'expired')
+  const auth = freshStore()
+  assert.deepEqual(await authGuard(protectedPage, auth), { name: 'login', query: { redirect: '/canvas' } })
+  assert.equal(auth.token, null)
+})
+
+test('가드: 토큰이 없으면 서버를 부르지 않고, 로그인한 사람은 손님 화면에서 홈으로', async () => {
+  serve({ 'GET /api/user/me': [200, ME] })
+  const guest = freshStore()
+  assert.deepEqual(await authGuard({ fullPath: '/', meta: {} }, guest), { name: 'login', query: {} })
+  assert.equal(await authGuard({ fullPath: '/login', meta: { guest: true } }, guest), true)
+  assert.equal(calls.length, 0)
+
+  sessionStorage.setItem('meetingpeek.token', 'jwt-1')
+  assert.equal(await authGuard({ fullPath: '/login', meta: { guest: true } }, freshStore()), '/')
+})
+
+test('돌아갈 주소는 앱 안의 경로만 허용한다', () => {
+  assert.equal(safePath('/canvas?x=1'), '/canvas?x=1')
+  assert.equal(safePath('//evil.example'), '/')
+  assert.equal(safePath('https://evil.example'), '/')
+  assert.equal(safePath(undefined), '/')
+
+  const auth = freshStore()
+  auth.rememberRedirect('/canvas')
+  assert.equal(auth.takeRedirect(), '/canvas')
+  assert.equal(auth.takeRedirect(), '/')
+})

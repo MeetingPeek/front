@@ -1,0 +1,30 @@
+// 인증 API 호출은 이 파일에만 모읍니다. 경로와 응답은 back docs/auth.md 기준입니다.
+// 토큰 응답: { accessToken, tokenType: 'Bearer', expiresIn: 900 }
+import { apiUrl, request } from '../http.js'
+
+// 구글 로그인과 가입은 fetch가 아니라 브라우저를 이 주소로 이동시켜 시작합니다.
+// 인증이 끝나면 서버가 /auth/callback(기존 회원), /signup(신규), /login?error=google(실패)로 돌려보냅니다.
+export const googleStartUrl = apiUrl('/api/user/login/google')
+
+export function login({ loginId, password }) {
+  return request('/api/user/login', { method: 'POST', body: { loginId, password } })
+}
+
+// 가입 세션 쿠키(signupSession)가 있어야 합니다. 없거나 10분이 지나면 SIGNUP_SESSION_INVALID.
+export function signup({ loginId, password, nickname }) {
+  return request('/api/user/signup', { method: 'POST', body: { loginId, password, nickname } })
+}
+
+// 기존 회원이 구글 인증 후 /auth/callback에서 한 번 호출합니다. 세션 유효 시간은 60초입니다.
+export function exchangeGoogle() {
+  return request('/api/user/login/google/exchange', { method: 'POST' })
+}
+
+// { userId, loginId, nickname }
+export function me(token) {
+  return request('/api/user/me', { token })
+}
+
+export function logout(token) {
+  return request('/api/user/logout', { method: 'POST', token })
+}

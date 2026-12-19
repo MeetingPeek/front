@@ -13,6 +13,10 @@ npm ci
 npm run dev
 ```
 
-터미널에 표시된 주소를 열면 MeetingPeek 로고와 개발 환경 안내가 표시됩니다. 백엔드나 환경 변수 없이 실행할 수 있습니다.
+터미널에 표시된 주소를 열면 로그인 화면이 표시됩니다. 로그인하려면 아래 인증 연동처럼 back을 함께 실행합니다.
+
+## 인증 연동
+
+로그인 화면은 back의 인증 API를 호출합니다. back을 `http://localhost:8080`에서 실행하고 front를 `http://localhost:5173`에서 엽니다. back의 `AUTH_FRONTEND_ORIGIN`과 front 주소가 같아야 구글 콜백과 가입 쿠키가 동작합니다. back 주소가 다르면 `.env.example`을 참고해 `.env.local`에 `VITE_API_BASE_URL`을 적습니다. 연동 순서와 오류 코드는 back의 `docs/auth.md`에 있습니다.
 
 배포용 파일은 `npm run build`로 생성하고 `npm run preview`로 확인합니다.

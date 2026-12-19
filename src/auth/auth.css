@@ -1,0 +1,52 @@
+/* 로그인과 가입 화면. prototype-site/style.css에서 필요한 부분만 옮기고 .auth 아래로 묶었습니다. */
+body{margin:0}
+.auth{--ink:#0a1831;--sun:#ffdf75;--sky:#69bcf5;--paper:#fffdf7;--edge:2px solid var(--ink);--shadow:3px 3px var(--ink);
+  --line:#e1e5eb;--line-strong:#c9d0da;--muted:#5d6879;--hover:#eef1f5;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:20px;
+  --font:"Pretendard Variable","Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  font:15px/1.5 var(--font);letter-spacing:-.02em;color:var(--ink);box-sizing:border-box}
+.auth *{box-sizing:border-box}
+.auth h1,.auth p{margin:0}
+.auth button,.auth input{font:inherit;letter-spacing:inherit;color:inherit}
+:where(.auth) button{display:flex;align-items:center;gap:10px;cursor:pointer;border:0;background:transparent;padding:8px;justify-content:center;font-weight:700;border-radius:10px;transition:background .13s,transform .13s}
+:where(.auth) button:hover{background:var(--hover);transform:translateY(-1px)}
+:where(.auth) button:active{transform:translateY(1px)}
+.auth button:disabled{opacity:.6;cursor:default;transform:none}
+.auth small{font-size:12px;font-weight:500;color:var(--muted);letter-spacing:0}
+.auth small a{color:var(--ink);font-weight:700}
+.auth .primary{border:var(--edge);padding:var(--s2) var(--s4);background:var(--sun)}
+.auth .outline{border:1px solid var(--line-strong);background:white;padding:var(--s2) var(--s4)}
+.auth .outline:hover{border-color:var(--ink);background:white}
+.dots{background-color:var(--paper);background-image:radial-gradient(#c7ced4 1.05px,transparent 1.15px);background-size:21px 21px}
+.auth.center{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:var(--s4) 0}
+
+.auth article{display:grid;justify-items:center;text-align:center;padding:44px 18px;border:var(--edge);box-shadow:5px 5px;border-radius:20px;background:white}
+.auth article strong{display:flex;align-items:center;font:800 30px/1 var(--font);letter-spacing:-.04em}
+.welcome{width:min(94%,400px);gap:12px}
+.welcome h1{font-size:24px;margin-top:8px}
+.signup p b{color:var(--ink)}
+
+/* 캐릭터가 입력 카드 위로 고개를 내밉니다. */
+.login-action{width:100%}
+.login-action>div{height:114px;overflow:hidden;display:flex;justify-content:center}
+.login-card{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:var(--s3);width:100%;margin:0;padding:var(--s5) var(--s4) var(--s4);border:1px solid var(--line-strong);border-radius:16px;background:white;text-align:left}
+.login-card .primary{width:100%;position:relative;background:var(--sun);border:var(--edge);box-shadow:var(--shadow);padding:var(--s3);margin-top:var(--s1)}
+.field{display:grid;gap:var(--s1);font-size:13px;font-weight:700;color:var(--muted)}
+.field input{font-size:15px;font-weight:500;color:var(--ink);padding:10px var(--s3);border:1px solid var(--line-strong);border-radius:10px;background:white;min-width:0}
+.field input::placeholder{color:#a3abb7}
+.field input:focus{outline:0;border-color:var(--ink)}
+.field input[aria-invalid=true]{border-color:#d6455d;background:#fff6f7}
+.form-error{margin:0;font-size:13px;font-weight:600;color:#c2334c}
+.form-error:empty{display:none}
+.or{display:flex;align-items:center;gap:var(--s3);width:100%;color:var(--muted);font-size:12px}
+.or:before,.or:after{content:'';flex:1;height:1px;background:var(--line)}
+.welcome .google{width:100%;padding:var(--s3)}
+.welcome .google b{font:800 16px/1 var(--font);color:#4285f4}
+
+.scene{display:block;width:min(200px,100%);overflow:visible}
+.login{width:168px;height:154px;transform:translateY(29px);transition:transform .4s cubic-bezier(.2,1.4,.35,1)}
+.login .pupils{transition:transform .07s}
+.login-action:has(:is(button:hover,button:focus-visible,button:active,input:focus)) .login{transform:translateY(3px)}
+.login-action:has(:is(button:hover,button:focus-visible,button:active,input:focus)) .login-card:after,
+.login-action:has(:is(button:hover,button:focus-visible,button:active,input:focus)) .login-card:before{content:"";position:absolute;top:-11px;width:25px;height:15px;background:var(--sky);border:3px solid var(--ink);border-radius:15px}
+.login-card:before{left:calc(50% - 52px)}.login-card:after{right:calc(50% - 52px)}
