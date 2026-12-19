@@ -1,8 +1,11 @@
 <script setup>
 // 가입은 구글로만 받고, 가입 후에는 아이디/비밀번호와 구글 둘 다로 로그인합니다 (12.11 결정).
+// 구글 버튼은 신규와 기존 회원 모두 같은 주소로 보냅니다. 신규면 back이 /signup으로 이어 줍니다.
+import { onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useAuthStore } from './store.js'
+import { safePath, useAuthStore } from './store.js'
 import { useAuthForm } from './form.js'
+import { googleStartUrl } from './api.js'
 import AuthField from './AuthField.vue'
 import LoginBuddy from './LoginBuddy.vue'
 import GoogleButton from './GoogleButton.vue'
@@ -11,9 +14,9 @@ import './auth.css'
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
-const { values, error, isInvalid, formEl, blanks, submit, fail } = useAuthForm(['userid', 'password'])
+const { values, error, isInvalid, formEl, blanks, submit, fail } = useAuthForm(['loginId', 'password'])
 
-const next = () => (typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/')
+const next = () => safePath(route.query.redirect)
 
 const onSubmit = () => submit(
   () => {
@@ -26,14 +29,15 @@ const onSubmit = () => submit(
   },
 )
 
-async function onGoogle() {
-  try {
-    const result = await auth.loginWithGoogle()
-    router.push(result === 'signup' ? { name: 'google-signup' } : next())
-  } catch {
-    fail('구글 로그인에 실패했어요. 잠시 후 다시 시도해 주세요.')
-  }
+function onGoogle() {
+  auth.rememberRedirect(next())
+  location.assign(googleStartUrl)
 }
+
+// 구글 인증을 취소했거나 실패하면 back이 /login?error=google로 보냅니다.
+onMounted(() => {
+  if (route.query.error === 'google') fail('구글 로그인에 실패했어요. 다시 시도해 주세요.')
+})
 </script>
 
 <template>
@@ -45,7 +49,7 @@ async function onGoogle() {
       <div class="login-action">
         <div><LoginBuddy /></div>
         <form ref="formEl" class="login-card" novalidate @submit.prevent="onSubmit">
-          <AuthField v-model="values.userid" name="userid" label="아이디" autocomplete="username" :invalid="isInvalid('userid')" />
+          <AuthField v-model="values.loginId" name="loginId" label="아이디" autocomplete="username" :invalid="isInvalid('loginId')" />
           <AuthField v-model="values.password" name="password" label="비밀번호" type="password" autocomplete="current-password" :invalid="isInvalid('password')" />
           <p class="form-error" role="alert">{{ error }}</p>
           <button class="primary" :disabled="auth.busy">{{ auth.busy ? '확인 중…' : '로그인' }}</button>
@@ -53,7 +57,7 @@ async function onGoogle() {
       </div>
       <div class="or">또는</div>
       <GoogleButton :disabled="auth.busy" @click="onGoogle" />
-      <small>처음이라면 <RouterLink :to="{ name: 'signup' }">회원가입</RouterLink>에서 구글로 가입해요.</small>
+      <small>처음이라면 구글로 계속하면 가입 화면으로 이어져요.</small>
     </article>
   </main>
 </template>

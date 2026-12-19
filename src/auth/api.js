@@ -1,49 +1,30 @@
-// 인증 API 호출은 이 파일에만 모읍니다.
-// TODO: 12/17 API 규격 합의 후 교체. 지금은 서버 없이 지연 후 성공/실패를 돌려주는 mock입니다.
-// 엔드포인트 경로, 응답 형식, 토큰 방식은 아직 정하지 않았습니다. 교체할 때도 화면과 스토어가
-// 아래 함수 이름과 "성공하면 값 반환, 실패하면 AuthError throw" 약속만 쓰도록 유지하면 됩니다.
-//
-// mock 규칙 (시연과 확인용)
-// - 로그인: 비밀번호가 'wrong'이면 실패, 그 밖에는 아무 값이나 예시 계정으로 로그인
-// - 구글: 항상 처음 가입하는 예시 계정으로 취급해 추가 정보 입력 화면으로 보냄
-// - 가입: 아이디 'jiho'는 이미 쓰는 아이디로 취급
+// 인증 API 호출은 이 파일에만 모읍니다. 경로와 응답은 back docs/auth.md 기준입니다.
+// 토큰 응답: { accessToken, tokenType: 'Bearer', expiresIn: 900 }
+import { apiUrl, request } from '../http.js'
 
-const MOCK_DELAY = 600
-const MOCK_GOOGLE_EMAIL = 'seoyun@example.com'
+// 구글 로그인과 가입은 fetch가 아니라 브라우저를 이 주소로 이동시켜 시작합니다.
+// 인증이 끝나면 서버가 /auth/callback(기존 회원), /signup(신규), /login?error=google(실패)로 돌려보냅니다.
+export const googleStartUrl = apiUrl('/api/user/login/google')
 
-export class AuthError extends Error {
-  // fields: 오류를 표시할 입력칸 이름들
-  constructor(message, fields = []) {
-    super(message)
-    this.name = 'AuthError'
-    this.fields = fields
-  }
+export function login({ loginId, password }) {
+  return request('/api/user/login', { method: 'POST', body: { loginId, password } })
 }
 
-const wait = (ms = MOCK_DELAY) => new Promise(resolve => setTimeout(resolve, ms))
-
-export async function loginWithPassword({ userid, password }) {
-  await wait()
-  if (password === 'wrong') {
-    throw new AuthError('아이디 또는 비밀번호가 맞지 않아요.', ['userid', 'password'])
-  }
-  return { userid, nickname: '이서윤' }
+// 가입 세션 쿠키(signupSession)가 있어야 합니다. 없거나 10분이 지나면 SIGNUP_SESSION_INVALID.
+export function signup({ loginId, password, nickname }) {
+  return request('/api/user/signup', { method: 'POST', body: { loginId, password, nickname } })
 }
 
-// 구글 인증을 마친 뒤의 결과. 이미 가입한 계정이면 user, 처음이면 가입에 쓸 이메일을 돌려줍니다.
-export async function loginWithGoogle() {
-  await wait()
-  return { isNew: true, email: MOCK_GOOGLE_EMAIL }
+// 기존 회원이 구글 인증 후 /auth/callback에서 한 번 호출합니다. 세션 유효 시간은 60초입니다.
+export function exchangeGoogle() {
+  return request('/api/user/login/google/exchange', { method: 'POST' })
 }
 
-export async function completeGoogleSignup({ userid, password, nickname }) {
-  await wait()
-  if (userid.toLowerCase() === 'jiho') {
-    throw new AuthError('이미 쓰고 있는 아이디예요.', ['userid'])
-  }
-  return { userid, nickname }
+// { userId, loginId, nickname }
+export function me(token) {
+  return request('/api/user/me', { token })
 }
 
-export async function logout() {
-  await wait(200)
+export function logout(token) {
+  return request('/api/user/logout', { method: 'POST', token })
 }

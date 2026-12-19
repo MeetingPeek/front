@@ -1,61 +1,79 @@
 import { defineStore } from 'pinia'
 import * as api from './api.js'
 
-// 새로고침해도 mock 로그인이 풀리지 않도록 sessionStorage에 둡니다.
-// 토큰 방식이 정해지면 이 저장 방식도 함께 바꿉니다.
-const KEY = 'meetingpeek.auth'
-const load = () => {
-  try { return JSON.parse(sessionStorage.getItem(KEY)) ?? {} } catch { return {} }
-}
+// accessToken은 탭을 닫으면 사라지도록 sessionStorage에 둡니다. 토큰은 15분이고 자동 재발급은 없습니다.
+// 사용자 정보는 저장하지 않고 새로고침 때 GET /api/user/me로 다시 확인합니다.
+const TOKEN_KEY = 'meetingpeek.token'
+// 구글 인증으로 다른 사이트에 다녀오는 동안 원래 가려던 주소를 기억합니다.
+const REDIRECT_KEY = 'meetingpeek.redirect'
+
+// 앱 안의 경로만 허용합니다. '//다른주소'처럼 바깥으로 나가는 값은 버립니다.
+export const safePath = value => (typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : '/')
 
 export const useAuthStore = defineStore('auth', {
-  state: () => {
-    const saved = load()
-    return {
-      user: saved.user ?? null,
-      // 구글 인증은 끝났지만 아이디, 비밀번호, 닉네임을 아직 정하지 않은 상태
-      pendingGoogle: saved.pendingGoogle ?? null,
-      busy: false,
-    }
-  },
+  state: () => ({
+    token: sessionStorage.getItem(TOKEN_KEY),
+    user: null,
+    busy: false,
+  }),
   getters: {
-    isLoggedIn: s => !!s.user,
+    isLoggedIn: s => !!s.token && !!s.user,
   },
   actions: {
-    persist() {
-      sessionStorage.setItem(KEY, JSON.stringify({ user: this.user, pendingGoogle: this.pendingGoogle }))
+    setToken(token) {
+      this.token = token
+      if (token) sessionStorage.setItem(TOKEN_KEY, token)
+      else sessionStorage.removeItem(TOKEN_KEY)
+    },
+    clear() {
+      this.setToken(null)
+      this.user = null
     },
     async run(task) {
       this.busy = true
       try { return await task() } finally { this.busy = false }
     },
-    async login(form) {
-      this.user = await this.run(() => api.loginWithPassword(form))
-      this.pendingGoogle = null
-      this.persist()
-    },
-    // 반환값: 'signup'이면 추가 정보 입력이 필요, 'done'이면 로그인 완료
-    async loginWithGoogle() {
-      const result = await this.run(() => api.loginWithGoogle())
-      if (result.isNew) {
-        this.pendingGoogle = { email: result.email }
-        this.persist()
-        return 'signup'
+    // 토큰을 받으면 /me로 사용자를 확인한 뒤에야 로그인 상태가 됩니다.
+    async accept({ accessToken }) {
+      this.setToken(accessToken)
+      try {
+        this.user = await api.me(accessToken)
+      } catch (e) {
+        this.clear()
+        throw e
       }
-      this.user = result.user
-      this.persist()
-      return 'done'
     },
-    async completeGoogleSignup(form) {
-      this.user = await this.run(() => api.completeGoogleSignup(form))
-      this.pendingGoogle = null
-      this.persist()
+    // 새로고침 뒤 저장된 토큰으로 사용자를 다시 불러옵니다. 401이면 토큰을 버립니다.
+    async restore() {
+      if (!this.token || this.user) return
+      try {
+        this.user = await api.me(this.token)
+      } catch (e) {
+        if (e.status === 401) this.clear()
+      }
     },
+    login(form) {
+      return this.run(async () => this.accept(await api.login(form)))
+    },
+    signup(form) {
+      return this.run(async () => this.accept(await api.signup(form)))
+    },
+    exchangeGoogle() {
+      return this.run(async () => this.accept(await api.exchangeGoogle()))
+    },
+    // 서버 호출이 실패해도 이 브라우저에서는 로그아웃합니다.
     async logout() {
-      await this.run(() => api.logout())
-      this.user = null
-      this.pendingGoogle = null
-      this.persist()
+      const token = this.token
+      await this.run(() => api.logout(token)).catch(() => {})
+      this.clear()
+    },
+    rememberRedirect(path) {
+      sessionStorage.setItem(REDIRECT_KEY, safePath(path))
+    },
+    takeRedirect() {
+      const path = sessionStorage.getItem(REDIRECT_KEY)
+      sessionStorage.removeItem(REDIRECT_KEY)
+      return safePath(path)
     },
   },
 })
