@@ -9,6 +9,8 @@ const router = createRouter({
   routes: [
     { path: '/', component: Home },
     ...authRoutes,
+    { path: '/canvas', component: () => import('./canvas/CanvasView.vue') },
+    // 없는 주소는 홈으로. 항상 마지막에 둡니다.
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
