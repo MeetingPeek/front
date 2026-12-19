@@ -1,7 +1,8 @@
 // 서버 호출 공통 모듈. 성공은 데이터 그대로, 실패는 {code, message} 형식(12.17 API 공통 규칙)입니다.
-// 서버 주소는 VITE_API_BASE_URL로 바꿀 수 있습니다. 기본값은 로컬 back입니다.
-
-const BASE = (import.meta.env?.VITE_API_BASE_URL ?? 'http://localhost:8080').replace(/\/+$/, '')
+// 로컬에서는 Vite가 API를 전달합니다. 배포 기본값은 프론트와 같은 출처입니다.
+const env = import.meta.env
+const BASE = (env ? (env.DEV ? '' : env.VITE_API_BASE_URL ?? '') : 'http://localhost:8080')
+  .replace(/\/+$/, '')
 
 export const apiUrl = path => BASE + path
 

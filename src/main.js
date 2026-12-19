@@ -1,13 +1,14 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createWebHistory, RouterView } from 'vue-router'
-import Home from './Home.vue'
 import { authRoutes, installAuthGuard } from './auth/routes.js'
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', component: Home },
+    { path: '/', redirect: { name: 'workspace-chat' } },
+    { path: '/chatroom/:id(\\d+)?', name: 'workspace-chat', component: () => import('./chat/WorkspaceView.vue') },
+    { path: '/chatroom/invite/:token', name: 'chat-invite', component: () => import('./chat/InviteView.vue') },
     ...authRoutes,
     { path: '/canvas', component: () => import('./canvas/CanvasView.vue') },
     // 없는 주소는 홈으로. 항상 마지막에 둡니다.
