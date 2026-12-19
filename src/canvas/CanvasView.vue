@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useCanvasStore } from './store.js'
+import { useCanvasStore, useWorkspaceCanvas } from './store.js'
 import { arrowFromPoints, pathData, strokeFromPoints } from './ops.js'
 import { COLORS, defaultsFor } from './schema.js'
 import { TOOL_BY_KEY } from './tools.js'
@@ -16,7 +16,11 @@ const SIZE = {
   shape: { width: 140, height: 90 },
 }
 
-const store = useCanvasStore()
+const props = defineProps({
+  workspaceId: { type: Number, default: null },
+  userId: { type: Number, default: null },
+})
+const store = props.workspaceId == null ? useCanvasStore() : useWorkspaceCanvas(props.userId, props.workspaceId)
 const tool = ref('select')
 const selectedId = ref(null)
 const board = ref(null)
