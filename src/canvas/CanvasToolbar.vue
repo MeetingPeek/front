@@ -1,58 +1,24 @@
 <script setup>
-defineProps({ modelValue: { type: String, required: true } })
-defineEmits(['update:modelValue'])
+// 프로토타입의 떠 있는 도구 막대. 선택된 도구는 노란 배경입니다.
+import { TOOLS } from './tools.js'
 
-const tools = [
-  { id: 'select', label: '선택', key: 'V' },
-  { id: 'memo', label: '메모', key: 'M' },
-  { id: 'rect', label: '사각형', key: 'R' },
-  { id: 'ellipse', label: '원', key: 'O' },
-  { id: 'pen', label: '펜', key: 'P' },
-  { id: 'eraser', label: '지우개', key: 'E' },
-]
+const tool = defineModel({ type: String, required: true })
 </script>
 
 <template>
-  <div class="toolbar" role="toolbar" aria-label="캔버스 도구">
+  <div class="tools" role="toolbar" aria-label="캔버스 도구">
     <button
-      v-for="t in tools"
+      v-for="t in TOOLS"
       :key="t.id"
       type="button"
-      :aria-pressed="modelValue === t.id"
+      :class="{ active: tool === t.id }"
+      :aria-pressed="tool === t.id"
+      :aria-label="`${t.label} (${t.key})`"
       :title="`${t.label} (${t.key})`"
-      @click="$emit('update:modelValue', t.id)"
+      @click="tool = t.id"
     >
-      {{ t.label }}<kbd>{{ t.key }}</kbd>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="t.icon" /></svg>
     </button>
   </div>
 </template>
-
-<style scoped>
-.toolbar {
-  display: flex;
-  gap: 4px;
-  padding: 6px;
-  background: #fff;
-  border: 1px solid #d9dee8;
-  border-radius: 10px;
-  box-shadow: 0 2px 8px rgb(10 24 49 / 8%);
-}
-button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #0a1831;
-  font: inherit;
-  cursor: pointer;
-}
-button:hover { background: #f0f3f8 }
-button[aria-pressed='true'] { background: #0a1831; color: #fff }
-kbd {
-  font: 11px ui-monospace, monospace;
-  opacity: 0.55;
-}
-</style>

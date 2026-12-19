@@ -5,16 +5,18 @@ import { applyOp } from './ops.js'
 // 캔버스 요소의 원본 상태. 컴포넌트는 읽기만 하고, 바꿀 때는 apply(op)만 부른다.
 export const useCanvasStore = defineStore('canvas', () => {
   const elements = ref({})
-  // 객체 키 순서(생성 순서)가 그리는 순서다.
-  const list = computed(() => Object.values(elements.value))
+  // 그리는 순서. 앞이 아래, 뒤가 위다.
+  const order = ref([])
+  const list = computed(() => order.value.map(id => elements.value[id]))
 
   function apply(op) {
-    return applyOp(elements.value, op)
+    return applyOp({ elements: elements.value, order: order.value }, op)
   }
 
   function reset() {
     elements.value = {}
+    order.value = []
   }
 
-  return { elements, list, apply, reset }
+  return { elements, order, list, apply, reset }
 })
