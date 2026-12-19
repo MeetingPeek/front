@@ -1,12 +1,20 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useCanvasStore } from './store.js'
-import { pathData, strokeFromPoints } from './ops.js'
+import { arrowFromPoints, pathData, strokeFromPoints } from './ops.js'
+import { COLORS, defaultsFor } from './schema.js'
+import { TOOL_BY_KEY } from './tools.js'
+import { handlesFor, resizeChanges } from './geometry.js'
 import CanvasToolbar from './CanvasToolbar.vue'
+import './canvas.css'
 
 const BOARD = { width: 2000, height: 1200 }
-const MEMO = { width: 180, height: 120 }
-const SHAPE = { width: 140, height: 90 }
+// 기본 크기. 메모는 프로토타입 카드 비율을 따릅니다.
+const SIZE = {
+  memo: { width: 176, height: 156 },
+  text: { width: 240, height: 40 },
+  shape: { width: 140, height: 90 },
+}
 
 const store = useCanvasStore()
 const tool = ref('select')
@@ -16,15 +24,13 @@ const editor = ref(null)
 
 // 조작 중에만 쓰는 로컬 표시 상태. 스토어에는 확정될 때 op 하나로만 들어간다.
 const drag = ref(null) // { id, startX, startY, dx, dy, moved }
-const draft = ref(null) // { type: 'rect'|'ellipse', x0, y0, x1, y1 } | { type: 'stroke', points }
-const editing = ref(null) // { id: string|null, x, y, text }
-
-const svgElements = computed(() => store.list.filter(el => el.type !== 'memo'))
-const memos = computed(() => store.list.filter(el => el.type === 'memo'))
+const resize = ref(null) // { id, handle, startX, startY, changes }
+const draft = ref(null) // 사각형/원/화살표 { type, x0, y0, x1, y1 } | 펜 { type: 'stroke', points } | { type: 'erasing' }
+const editing = ref(null) // { id: string|null, type: 'memo'|'text', x, y, width, height, text }
 
 const draftBox = computed(() => {
   const d = draft.value
-  if (!d || d.type === 'stroke') return null
+  if (d?.type !== 'rect' && d?.type !== 'ellipse') return null
   return {
     x: Math.min(d.x0, d.x1),
     y: Math.min(d.y0, d.y1),
@@ -37,9 +43,51 @@ function newId() {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
-function pos(el) {
+// 화면에 그릴 모습. 옮기거나 크기를 바꾸는 중이면 아직 확정 안 된 값을 덮어 보여 준다.
+function display(el) {
   const d = drag.value
-  return d && d.id === el.id ? { x: el.x + d.dx, y: el.y + d.dy } : { x: el.x, y: el.y }
+  if (d && d.id === el.id) return { ...el, x: el.x + d.dx, y: el.y + d.dy }
+  const r = resize.value
+  if (r?.changes && r.id === el.id) return { ...el, ...r.changes }
+  return el
+}
+
+const shown = computed(() => store.list.map(display))
+
+// 선택 도구로 고른 요소에만 크기 조절 손잡이를 보여 준다.
+const handles = computed(() => {
+  const el = store.elements[selectedId.value]
+  if (tool.value !== 'select' || editing.value || !el) return []
+  return handlesFor(display(el))
+})
+
+// 글자 요소의 모양. 속성표의 값(색 이름, 글씨 크기, 정렬)을 CSS로 옮긴다.
+// 메모, 텍스트에 속성을 더하면 여기에도 한 줄 더한다.
+function textStyle(el) {
+  return {
+    color: COLORS[el.textColor],
+    fontSize: el.fontSize + 'px',
+    textAlign: el.textAlign,
+    background: el.fill && COLORS[el.fill],
+  }
+}
+
+function boxStyle(el) {
+  const size = el.type === 'memo' || el.type === 'text'
+    ? { width: el.width + 'px', minHeight: el.height + 'px' }
+    : { width: el.width + 'px', height: el.height + 'px' }
+  return { left: el.x + 'px', top: el.y + 'px', ...size, ...(isWriting(el) ? textStyle(el) : {}) }
+}
+
+// 화살표 머리: 마지막 점에서 선 방향 반대로 두 갈래를 긋는다.
+function arrowHead(points) {
+  if (points.length < 2) return ''
+  const [x0, y0] = points[0]
+  const [x1, y1] = points[points.length - 1]
+  const angle = Math.atan2(y1 - y0, x1 - x0)
+  const len = 16
+  const wing = a => `${x1 - len * Math.cos(a)} ${y1 - len * Math.sin(a)}`
+  return `M${wing(angle - 0.5)} L${x1} ${y1} L${wing(angle + 0.5)}`
 }
 
 function toBoard(e) {
@@ -51,12 +99,22 @@ function hitId(target) {
   return target?.closest?.('[data-id]')?.dataset.id ?? null
 }
 
-// --- 메모 편집 ---
+const isWriting = el => el.type === 'memo' || el.type === 'text'
 
-async function startEdit(id, x, y, text = '') {
-  editing.value = { id, x, y, text }
+// --- 메모와 텍스트 편집 ---
+
+async function startEdit(target) {
+  editing.value = target
   await nextTick()
   editor.value?.focus()
+}
+
+function editExisting(el) {
+  startEdit({ ...el })
+}
+
+function editNew(type, p) {
+  startEdit({ ...defaultsFor(type), id: null, type, x: Math.round(p.x), y: Math.round(p.y), ...SIZE[type] })
 }
 
 function commitEdit() {
@@ -65,7 +123,8 @@ function commitEdit() {
   editing.value = null
   if (ed.id === null) {
     if (!ed.text.trim()) return
-    store.apply({ kind: 'create', element: { id: newId(), type: 'memo', x: ed.x, y: ed.y, ...MEMO, text: ed.text } })
+    const { type, x, y, width, height, text } = ed
+    store.apply({ kind: 'create', element: { id: newId(), type, x, y, width, height, text } })
   } else if (store.elements[ed.id] && store.elements[ed.id].text !== ed.text) {
     store.apply({ kind: 'update', id: ed.id, changes: { text: ed.text } })
   }
@@ -93,20 +152,28 @@ function onPointerDown(e) {
   const el = id && store.elements[id]
 
   switch (tool.value) {
-    case 'select':
+    case 'select': {
+      const handle = e.target.closest('[data-handle]')?.dataset.handle
+      if (handle && store.elements[selectedId.value]) {
+        resize.value = { id: selectedId.value, handle, startX: e.clientX, startY: e.clientY, changes: null }
+        break
+      }
       selectedId.value = id
       if (el) drag.value = { id, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0, moved: false }
       break
+    }
     case 'memo':
-      if (el?.type === 'memo') startEdit(id, el.x, el.y, el.text)
-      else startEdit(null, p.x, p.y)
+    case 'text':
+      if (el && isWriting(el)) editExisting(el)
+      else editNew(tool.value, p)
       return
     case 'rect':
     case 'ellipse':
+    case 'arrow':
       draft.value = { type: tool.value, x0: p.x, y0: p.y, x1: p.x, y1: p.y }
       break
     case 'pen':
-      draft.value = { type: 'stroke', points: [[p.x, p.y]] }
+      draft.value = { type: 'stroke', points: [[Math.round(p.x), Math.round(p.y)]] }
       break
     case 'eraser':
       erase(id)
@@ -119,6 +186,12 @@ function onPointerDown(e) {
 }
 
 function onPointerMove(e) {
+  const r = resize.value
+  if (r) {
+    const el = store.elements[r.id]
+    if (el) r.changes = resizeChanges(el, r.handle, e.clientX - r.startX, e.clientY - r.startY)
+    return
+  }
   const d = drag.value
   if (d) {
     d.dx = e.clientX - d.startX
@@ -139,6 +212,10 @@ function onPointerUp() {
   window.removeEventListener('pointerup', onPointerUp)
   window.removeEventListener('pointercancel', onPointerUp)
 
+  const r = resize.value
+  resize.value = null
+  if (r?.changes && store.elements[r.id]) store.apply({ kind: 'update', id: r.id, changes: r.changes })
+
   const d = drag.value
   drag.value = null
   if (d?.moved && store.elements[d.id]) {
@@ -155,10 +232,16 @@ function onPointerUp() {
   draft.value = null
   if (f?.type === 'stroke') {
     store.apply({ kind: 'create', element: strokeFromPoints(newId(), f.points) })
-  } else if (f?.type === 'rect' || f?.type === 'ellipse') {
+  } else if (f?.type === 'arrow') {
+    // 거의 끌지 않은 화살표는 만들지 않는다. 방향을 알 수 없어서다.
+    if (Math.hypot(f.x1 - f.x0, f.y1 - f.y0) < 8) return
+    const from = [Math.round(f.x0), Math.round(f.y0)]
+    const to = [Math.round(f.x1), Math.round(f.y1)]
+    store.apply({ kind: 'create', element: arrowFromPoints(newId(), from, to) })
+  } else if (box) {
     // 거의 끌지 않았으면 클릭한 자리에 기본 크기로 만든다.
     const small = box.width < 5 && box.height < 5
-    const shape = small ? { x: box.x, y: box.y, ...SHAPE } : box
+    const shape = small ? { x: box.x, y: box.y, ...SIZE.shape } : box
     store.apply({ kind: 'create', element: { id: newId(), type: f.type, ...roundBox(shape) } })
   }
 }
@@ -176,16 +259,22 @@ function erase(id) {
 function onDoubleClick(e) {
   if (tool.value !== 'select') return
   const el = store.elements[hitId(e.target)]
-  if (el?.type === 'memo') startEdit(el.id, el.x, el.y, el.text)
+  if (el && isWriting(el)) editExisting(el)
 }
 
 // --- 단축키 ---
 
-const KEYS = { v: 'select', m: 'memo', r: 'rect', o: 'ellipse', p: 'pen', e: 'eraser' }
-
 function onKeydown(e) {
   if (e.target.closest?.('textarea, input') || e.ctrlKey || e.metaKey || e.altKey) return
-  const next = KEYS[e.key.toLowerCase()]
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId.value) {
+    e.preventDefault()
+    return erase(selectedId.value)
+  }
+  if (e.key === 'Escape') {
+    selectedId.value = null
+    return
+  }
+  const next = TOOL_BY_KEY[e.key.toLowerCase()]
   if (next) tool.value = next
 }
 
@@ -194,48 +283,78 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   onPointerUp()
 })
+
+// 프로토타입 keysHelp와 같은 형식. 도구 단축키는 도구 버튼에 올리면 보인다.
+const KEYS_HELP = [
+  ['클릭', '선택'],
+  ['드래그', '선택한 것 옮기기'],
+  ['모서리 드래그', '크기 바꾸기'],
+  ['더블클릭', '내용 수정'],
+  ['Delete', '선택 삭제'],
+  ['Esc', '선택 해제'],
+  ['Shift + Enter', '메모 줄바꿈'],
+]
+// '+', '/', ','는 키가 아니라 이음 기호로 그린다.
+const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.test(w) }))
 </script>
 
 <template>
   <div class="canvas-page">
-    <header>
+    <div class="canvas dots">
+      <div class="keys">
+        <button type="button" aria-label="단축키 도움말" aria-describedby="keys-list">?</button>
+        <dl id="keys-list" role="tooltip">
+          <template v-for="[k, v] in KEYS_HELP" :key="k">
+            <dt><template v-for="(p, i) in keyParts(k)" :key="i"><i v-if="p.sep">{{ p.w }}</i><kbd v-else>{{ p.w }}</kbd></template></dt>
+            <dd>{{ v }}</dd>
+          </template>
+        </dl>
+      </div>
       <CanvasToolbar v-model="tool" />
       <span class="count">요소 {{ store.list.length }}개</span>
-    </header>
 
-    <div class="scroller">
-      <div
-        ref="board"
-        class="board"
-        :class="`tool-${tool}`"
-        :style="{ width: BOARD.width + 'px', height: BOARD.height + 'px' }"
-        @pointerdown="onPointerDown"
-        @dblclick="onDoubleClick"
-      >
-        <svg class="shapes" :width="BOARD.width" :height="BOARD.height">
-          <g
-            v-for="el in svgElements"
+      <div class="scroller">
+        <div
+          ref="board"
+          class="board"
+          :class="`tool-${tool}`"
+          :style="{ width: BOARD.width + 'px', height: BOARD.height + 'px' }"
+          @pointerdown="onPointerDown"
+          @dblclick="onDoubleClick"
+        >
+          <p v-if="!store.list.length && !editing" class="empty">메모나 펜으로 회의를 시작해 보세요.</p>
+
+          <!-- 모든 요소를 order 순서대로 그린다. 나중에 만든 것이 위에 온다. -->
+          <div
+            v-for="el in shown"
+            v-show="editing?.id !== el.id"
             :key="el.id"
             :data-id="el.id"
-            :class="['shape', { selected: tool === 'select' && selectedId === el.id }]"
-            :transform="`translate(${pos(el).x} ${pos(el).y})`"
+            :class="['el', el.type, { selected: tool === 'select' && selectedId === el.id }]"
+            :style="boxStyle(el)"
           >
-            <rect v-if="el.type === 'rect'" :width="el.width" :height="el.height" rx="6" />
-            <ellipse
-              v-else-if="el.type === 'ellipse'"
-              :cx="el.width / 2"
-              :cy="el.height / 2"
-              :rx="el.width / 2"
-              :ry="el.height / 2"
-            />
-            <template v-else-if="el.type === 'stroke'">
-              <path class="ink" :d="pathData(el.points)" />
-              <path class="hit" :d="pathData(el.points)" />
-            </template>
-          </g>
+            <template v-if="isWriting(el)">{{ el.text }}</template>
+            <svg v-else :width="Math.max(el.width, 1)" :height="Math.max(el.height, 1)">
+              <rect v-if="el.type === 'rect'" class="shape" :style="{ fill: COLORS[el.fill] }" :width="el.width" :height="el.height" rx="10" />
+              <ellipse
+                v-else-if="el.type === 'ellipse'"
+                class="shape"
+                :style="{ fill: COLORS[el.fill] }"
+                :cx="el.width / 2"
+                :cy="el.height / 2"
+                :rx="el.width / 2"
+                :ry="el.height / 2"
+              />
+              <template v-else>
+                <path class="ink" :d="pathData(el.points)" />
+                <path v-if="el.type === 'arrow'" class="ink" :d="arrowHead(el.points)" />
+                <path class="hit" :d="pathData(el.points)" />
+              </template>
+            </svg>
+          </div>
 
-          <g class="draft">
-            <rect v-if="draftBox && draft.type === 'rect'" v-bind="draftBox" rx="6" />
+          <svg class="draft" :width="BOARD.width" :height="BOARD.height">
+            <rect v-if="draftBox && draft.type === 'rect'" v-bind="draftBox" rx="10" />
             <ellipse
               v-else-if="draftBox && draft.type === 'ellipse'"
               :cx="draftBox.x + draftBox.width / 2"
@@ -243,115 +362,33 @@ onBeforeUnmount(() => {
               :rx="draftBox.width / 2"
               :ry="draftBox.height / 2"
             />
+            <template v-else-if="draft?.type === 'arrow'">
+              <path class="ink" :d="pathData([[draft.x0, draft.y0], [draft.x1, draft.y1]])" />
+              <path class="ink" :d="arrowHead([[draft.x0, draft.y0], [draft.x1, draft.y1]])" />
+            </template>
             <path v-else-if="draft?.type === 'stroke'" class="ink" :d="pathData(draft.points)" />
-          </g>
-        </svg>
+          </svg>
 
-        <div
-          v-for="el in memos"
-          v-show="editing?.id !== el.id"
-          :key="el.id"
-          :data-id="el.id"
-          :class="['memo', { selected: tool === 'select' && selectedId === el.id }]"
-          :style="{ left: pos(el).x + 'px', top: pos(el).y + 'px', width: el.width + 'px', minHeight: el.height + 'px' }"
-        >{{ el.text }}</div>
+          <div
+            v-for="h in handles"
+            :key="h.name"
+            :data-handle="h.name"
+            :class="['handle', h.name, { outset: isWriting(store.elements[selectedId]) }]"
+            :style="{ left: h.x + 'px', top: h.y + 'px' }"
+          />
 
-        <textarea
-          v-if="editing"
-          ref="editor"
-          v-model="editing.text"
-          class="memo editor"
-          placeholder="내용 입력 후 Enter (줄바꿈은 Shift+Enter)"
-          :style="{ left: editing.x + 'px', top: editing.y + 'px', width: MEMO.width + 'px', height: MEMO.height + 'px' }"
-          @keydown="onEditorKeydown"
-          @blur="commitEdit"
-        />
+          <textarea
+            v-if="editing"
+            ref="editor"
+            v-model="editing.text"
+            :class="['el', 'editor', editing.type]"
+            :placeholder="editing.type === 'memo' ? '내용 입력 후 Enter' : '텍스트 입력 후 Enter'"
+            :style="{ left: editing.x + 'px', top: editing.y + 'px', width: editing.width + 'px', height: editing.height + 'px', ...textStyle(editing) }"
+            @keydown="onEditorKeydown"
+            @blur="commitEdit"
+          />
+        </div>
       </div>
     </div>
   </div>
 </template>
-
-<style scoped>
-.canvas-page {
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-  font-family: system-ui, sans-serif;
-  color: #0a1831;
-  background: #f5f7fb;
-}
-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
-}
-.count { font-size: 13px; color: #5b6578 }
-.scroller {
-  flex: 1;
-  overflow: auto;
-}
-.board {
-  position: relative;
-  background: #fff radial-gradient(#d9dee8 1px, transparent 1px) 0 0 / 24px 24px;
-  user-select: none;
-  touch-action: none;
-}
-.tool-select { cursor: default }
-.tool-memo { cursor: text }
-.tool-rect, .tool-ellipse, .tool-pen { cursor: crosshair }
-.tool-eraser { cursor: cell }
-
-.shapes { position: absolute; inset: 0 }
-.shape rect, .shape ellipse {
-  fill: #e8f0ff;
-  stroke: #3b6fd8;
-  stroke-width: 2;
-}
-.shape .ink, .draft .ink {
-  fill: none;
-  stroke: #0a1831;
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.shape .hit {
-  fill: none;
-  stroke: transparent;
-  stroke-width: 14;
-  stroke-linecap: round;
-  pointer-events: stroke;
-}
-.shape.selected rect, .shape.selected ellipse { stroke: #f08c00; stroke-width: 3 }
-.shape.selected .ink { stroke: #f08c00 }
-.draft { pointer-events: none }
-.draft rect, .draft ellipse {
-  fill: rgb(59 111 216 / 8%);
-  stroke: #3b6fd8;
-  stroke-dasharray: 6 4;
-  stroke-width: 2;
-}
-
-.memo {
-  position: absolute;
-  box-sizing: border-box;
-  padding: 10px 12px;
-  background: #fff4b8;
-  border-radius: 4px;
-  box-shadow: 0 2px 6px rgb(10 24 49 / 15%);
-  font-size: 14px;
-  line-height: 1.45;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.memo.selected { outline: 2px solid #f08c00 }
-.editor {
-  border: 0;
-  outline: 2px solid #3b6fd8;
-  resize: none;
-  font: inherit;
-  font-size: 14px;
-  color: inherit;
-  user-select: text;
-}
-</style>

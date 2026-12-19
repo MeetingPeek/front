@@ -1,0 +1,81 @@
+body{margin:0}
+/* 회의 캔버스. prototype-site/style.css의 캔버스 부분(.canvas, .tools, .card, .keys)을 옮기고 .canvas-page 아래로 묶었습니다.
+   굵은 남색 테두리와 그림자는 캔버스 요소와 떠 있는 도구에만 씁니다. */
+.canvas-page{--ink:#0a1831;--sun:#ffdf75;--sky:#69bcf5;--mint:#a8e7ca;--pink:#ffbdc7;--paper:#fffdf7;
+  --edge:2px solid var(--ink);--shadow:3px 3px var(--ink);--line-strong:#c9d0da;--muted:#5d6879;--hover:#eef1f5;
+  --font:"Pretendard Variable","Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  height:100dvh;display:flex;font:15px/1.5 var(--font);letter-spacing:-.02em;color:var(--ink)}
+.canvas-page *{box-sizing:border-box}
+.canvas-page button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent;padding:8px;display:flex;align-items:center;justify-content:center;
+  font-weight:700;border-radius:10px;transition:background .13s,transform .13s}
+.canvas-page button:hover{background:var(--hover);transform:translateY(-1px)}
+.canvas-page button:active{transform:translateY(1px)}
+
+.dots{background-color:var(--paper);background-image:radial-gradient(#c7ced4 1.05px,transparent 1.15px);background-size:21px 21px}
+.canvas{flex:1;position:relative;overflow:hidden}
+.scroller{position:absolute;inset:0;overflow:auto}
+.board{position:relative;user-select:none;touch-action:none}
+.count{position:absolute;z-index:2;right:16px;top:28px;font-size:12px;color:var(--muted)}
+.empty{position:absolute;top:230px;left:50vw;translate:-50% 0;margin:0;font-size:21px;pointer-events:none}
+
+/* 떠 있는 도구 막대 */
+.tools{position:absolute;z-index:2;top:22px;left:50%;translate:-50% 0;display:flex;gap:6px;padding:6px;white-space:nowrap;
+  border:var(--edge);box-shadow:var(--shadow);background:white;border-radius:15px}
+.tools button{min-width:40px;height:40px}
+.tools button.active{background:var(--sun);border:var(--edge);padding:6px}
+.tools button:last-child{border-left:1px solid var(--line-strong);border-radius:0 8px 8px 0}
+
+/* 도구별 커서 */
+.tool-select :is(.el,.shape,.hit){cursor:grab}
+.tool-memo,.tool-text{cursor:text}
+.tool-rect,.tool-ellipse,.tool-arrow,.tool-pen{cursor:crosshair}
+.tool-eraser,.tool-eraser .el{cursor:cell}
+
+/* 요소: 모두 왼쪽 위 기준 절대 위치. 도형과 선은 안쪽 svg로 그립니다. */
+.el{position:absolute}
+.el svg{display:block;overflow:visible}
+.el:is(.rect,.ellipse,.arrow,.stroke){pointer-events:none}
+.el .shape{stroke:var(--ink);stroke-width:3;pointer-events:visiblePainted}
+.el .ink,.draft .ink{fill:none;stroke:var(--ink);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.el .hit{fill:none;stroke:transparent;stroke-width:16;stroke-linecap:round;pointer-events:stroke}
+
+/* 메모 카드와 텍스트 */
+.el.memo{display:flex;flex-direction:column;justify-content:center;padding:12px;border:3px solid var(--ink);border-radius:17px;box-shadow:5px 6px var(--ink);
+  font-weight:800;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.el.text{padding:4px 2px;font-weight:800;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* 선택 */
+.el.selected:is(.memo,.text){outline:2px dashed var(--ink);outline-offset:7px}
+.el.selected .shape{stroke-dasharray:6 6}
+.el.selected .ink{stroke-dasharray:2 7;stroke-width:6}
+
+/* 그리는 중 미리보기 */
+.draft{position:absolute;inset:0;pointer-events:none}
+.draft rect,.draft ellipse{fill:rgb(105 188 245/.12);stroke:var(--ink);stroke-width:2;stroke-dasharray:7 6}
+
+/* 메모, 텍스트 입력창 */
+textarea.editor{margin:0;border:0;outline:3px solid var(--sky);outline-offset:3px;resize:none;font:inherit;color:inherit;user-select:text}
+textarea.editor.memo{font-weight:800;padding:40px 12px 12px}
+textarea.editor.text{font-weight:800;background:rgb(255 255 255/.7)}
+
+/* 왼쪽 위 단축키 도움말: 평소엔 작고 흐리게, 올리면 펼침 */
+.keys{position:absolute;z-index:4;top:12px;left:12px}
+.canvas-page .keys button{width:20px;height:20px;padding:0;border:1px solid rgb(10 24 49/.35);border-radius:50%;background:rgb(255 255 255/.5);
+  color:rgb(10 24 49/.55);font-size:11px;opacity:.6}
+.keys:is(:hover,:focus-within) button{opacity:1}
+.keys dl{position:absolute;top:0;left:0;margin:0;padding:30px 12px 10px;min-width:230px;display:grid;grid-template-columns:auto 1fr;gap:5px 12px;align-items:center;
+  background:rgb(255 255 255/.82);backdrop-filter:blur(8px);border:1px solid rgb(10 24 49/.18);border-radius:12px;font-size:12px;
+  transform-origin:top left;scale:.2;opacity:0;pointer-events:none;transition:scale .16s ease-out,opacity .16s;z-index:-1}
+.keys:is(:hover,:focus-within) dl{scale:1;opacity:1;pointer-events:auto}
+.keys dt{white-space:nowrap}.keys dd{margin:0;color:rgb(10 24 49/.75)}
+.keys i{font-style:normal;margin:0 3px;color:rgb(10 24 49/.5)}
+.keys kbd{font:inherit;font-size:11px;padding:1px 5px;border:1px solid rgb(10 24 49/.25);border-bottom-width:2px;border-radius:5px;background:rgb(255 255 255/.6)}
+@media (prefers-reduced-motion:reduce){.keys dl{transition:none}}
+
+/* 크기 조절 손잡이: 박스는 네모, 화살표 끝점은 동그라미 */
+.handle{position:absolute;z-index:3;width:12px;height:12px;translate:-50% -50%;background:white;border:2px solid var(--ink);border-radius:3px}
+.handle.nw,.handle.se{cursor:nwse-resize}.handle.ne,.handle.sw{cursor:nesw-resize}
+.handle.start,.handle.end{border-radius:50%;cursor:move}
+/* 메모와 텍스트는 선택 점선이 7px 바깥에 있어서 손잡이도 점선 모서리에 맞춥니다. */
+.handle.outset.nw{margin:-7px 0 0 -7px}.handle.outset.ne{margin:-7px 0 0 7px}
+.handle.outset.sw{margin:7px 0 0 -7px}.handle.outset.se{margin:7px 0 0 7px}
