@@ -13,6 +13,9 @@ const auth = useAuthStore()
 const friend = useFriendStore()
 const router = useRouter()
 const profile = ref(null)
+// 탈퇴는 프로필 창 안에서 한 번 더 확인합니다. 창을 닫으면 처음 상태로 돌아갑니다.
+const confirming = ref(false)
+const withdrawError = ref('')
 
 // 헤더의 받은 요청 개수 배지를 위해 처음 한 번 불러옵니다. 실패해도 배지만 안 보일 뿐이라 조용히 넘깁니다.
 onMounted(() => {
@@ -22,6 +25,28 @@ onMounted(() => {
 async function logout() {
   profile.value.close()
   await auth.logout()
+  friend.reset()
+  router.replace({ name: 'login' })
+}
+
+function resetWithdraw() {
+  confirming.value = false
+  withdrawError.value = ''
+}
+
+async function withdraw() {
+  withdrawError.value = ''
+  try {
+    await auth.withdraw()
+  } catch (e) {
+    if (e.status === 401) {
+      auth.clear()
+    } else {
+      withdrawError.value = e.code === 'NETWORK_ERROR' ? '서버에 연결할 수 없어요. 잠시 뒤 다시 시도해 주세요.' : e.message
+      return
+    }
+  }
+  profile.value.close()
   friend.reset()
   router.replace({ name: 'login' })
 }
@@ -56,7 +81,7 @@ const friendLabel = () => (friend.requestCount ? `친구, 받은 요청 ${friend
       <slot />
     </main>
 
-    <dialog ref="profile" aria-labelledby="profile-title">
+    <dialog ref="profile" aria-labelledby="profile-title" @close="resetWithdraw">
       <div class="row">
         <h3 id="profile-title">{{ auth.user.nickname }} <small>@{{ auth.user.loginId }}</small></h3>
         <button type="button" aria-label="닫기" title="닫기" @click="profile.close()">
@@ -67,6 +92,15 @@ const friendLabel = () => (friend.requestCount ? `친구, 받은 요청 ${friend
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M9 12h13M17 7l5 5-5 5" /></svg>
         로그아웃
       </button>
+      <button v-if="!confirming" type="button" class="withdraw-link" @click="confirming = true">회원 탈퇴</button>
+      <section v-else class="withdraw" aria-label="회원 탈퇴 확인">
+        <p><b>정말 탈퇴할까요?</b> 계정 정보가 지워지고 되돌릴 수 없어요. 남긴 채팅과 캔버스 기록은 "탈퇴한 사용자"로 남아요.</p>
+        <p v-if="withdrawError" class="withdraw-error" role="alert">{{ withdrawError }}</p>
+        <div class="row">
+          <button type="button" class="outline" :disabled="auth.busy" @click="resetWithdraw">취소</button>
+          <button type="button" class="danger" :disabled="auth.busy" @click="withdraw">탈퇴하기</button>
+        </div>
+      </section>
     </dialog>
   </div>
 </template>
