@@ -114,3 +114,11 @@ body{margin:0}
   .app nav{width:100%;height:56px;flex-direction:row;padding:0 var(--s3);border:0;border-bottom:1px solid var(--line);gap:var(--s3);overflow:auto}
   .app .split{display:block;overflow:auto}.app .content{padding-right:0}.app .item{gap:0}.app .item small{display:none}
 }
+.app dialog .withdraw-link{display:block;margin:0 auto;padding:var(--s1) var(--s2);font-size:13px;color:var(--muted);text-decoration:underline}
+.app dialog .withdraw{padding:var(--s4);border:1px solid #f0b8c1;border-radius:14px;background:#fff6f7}
+.app dialog .withdraw p{margin:0 0 var(--s3);font-size:14px;line-height:1.5}
+.app dialog .withdraw .withdraw-error{color:#c2334c;font-weight:600}
+.app dialog .withdraw .row{justify-content:flex-end;gap:var(--s2);margin:0}
+.app dialog .withdraw .outline{margin:0}
+.app .danger{border:var(--edge);padding:var(--s2) var(--s4);background:#d6455d;color:white}
+.app .danger:hover{background:#c2334c}

@@ -28,3 +28,8 @@ export function me(token) {
 export function logout(token) {
   return request('/api/user/logout', { method: 'POST', token })
 }
+
+// 회원 탈퇴. 성공하면 204. 워크스페이스 방장이면 409 WORKSPACE_OWNER로 거절됩니다.
+export function withdraw(token) {
+  return request('/api/user/me', { method: 'DELETE', token })
+}
