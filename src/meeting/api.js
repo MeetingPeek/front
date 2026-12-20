@@ -6,6 +6,9 @@ const resource = (roomId, meetingId) => collection(roomId) + '/' + meetingId
 export const listMeetings = (token, roomId) => request(collection(roomId), { token })
 export const getMeeting = (token, roomId, meetingId) => request(resource(roomId, meetingId), { token })
 
+export const getMeetingEvents = (token, meetingId, after) =>
+  request('/api/meetings/' + meetingId + '/events?' + new URLSearchParams({ after }), { token })
+
 export const createMeeting = (token, roomId, title) => request(collection(roomId), {
   token, method: 'POST', body: { title },
 })
