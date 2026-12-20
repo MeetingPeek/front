@@ -1,52 +1,12 @@
 // 회의 이벤트로 과거 시점의 보드를 다시 만든다 (WBS 3.8, F-015).
 //
-// 이벤트 모양은 12.17 합의대로 { seq, type, who, el, payload, at } 이다.
-//   seq: 회의별 공통 순번 (채팅과 캔버스 변경이 같이 씀, 1부터)
-//   type: CHAT | ELEMENT_CREATE | ELEMENT_UPDATE | ELEMENT_DELETE
-//   who: 사용자 ID, el: 바뀐 요소 ID (채팅은 null), at: ISO 시각
-//
-// payload 모양은 아직 서버 구현 전이라 back docs/canvas.md의 요소 형식에 맞춘 가정이다.
-//   ELEMENT_CREATE { type: 'MEMO', data: { x, y, ... } }
-//   ELEMENT_UPDATE { data: { 바뀐 속성만 } }
-//   ELEMENT_DELETE 없음
-//   CHAT           { messageId, content }
-// 서버 형식이 정해지면 toOp 하나만 고치면 된다.
-//
+// 이벤트 모양과 서버 형식 변환은 canvas/events.js에 있다 (실시간 동기화와 같이 씀).
 // 복원 방식은 12.17 결정대로 빈 캔버스부터 순서대로 적용한다. 과거 조회는 새 이벤트를 만들지 않는다.
 import { applyOp } from '../canvas/ops.js'
+import { EventError, isCanvasEvent, toOp } from '../canvas/events.js'
 
-export class ReplayError extends Error {
-  constructor(code, message, detail = {}) {
-    super(message)
-    this.code = code
-    Object.assign(this, detail)
-  }
-}
-
-// API 요소 종류 → 화면 요소 종류. NOTE는 예전 회의 테스트 데이터 이름이다 (docs/canvas.md).
-const TYPE_NAMES = { MEMO: 'memo', NOTE: 'memo', TEXT: 'text', RECT: 'rect', ELLIPSE: 'ellipse', ARROW: 'arrow', STROKE: 'stroke' }
-
-export const isCanvasEvent = e => e.type !== 'CHAT'
-
-// 이벤트 하나를 캔버스 op로 바꾼다. 채팅은 보드를 바꾸지 않으므로 null.
-export function toOp(event) {
-  const id = String(event.el)
-  switch (event.type) {
-    case 'CHAT':
-      return null
-    case 'ELEMENT_CREATE': {
-      const type = TYPE_NAMES[String(event.payload?.type).toUpperCase()]
-      if (!type) throw new ReplayError('UNKNOWN_EVENT', `알 수 없는 요소 종류 ${event.payload?.type}`, { seq: event.seq })
-      return { kind: 'create', element: { ...event.payload.data, id, type } }
-    }
-    case 'ELEMENT_UPDATE':
-      return { kind: 'update', id, changes: event.payload?.data ?? {} }
-    case 'ELEMENT_DELETE':
-      return { kind: 'delete', id }
-    default:
-      throw new ReplayError('UNKNOWN_EVENT', `알 수 없는 이벤트 ${event.type}`, { seq: event.seq })
-  }
-}
+export { isCanvasEvent, toOp }
+export const ReplayError = EventError
 
 const sameEvent = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
