@@ -7,7 +7,7 @@ body{margin:0}
   font:15px/1.5 var(--font);letter-spacing:-.02em;color:var(--ink);box-sizing:border-box}
 .auth *{box-sizing:border-box}
 .auth h1,.auth p{margin:0}
-.auth button,.auth input{font:inherit;letter-spacing:inherit;color:inherit}
+:where(.auth) :where(button,input){font:inherit;letter-spacing:inherit;color:inherit}
 :where(.auth) button{display:flex;align-items:center;gap:10px;cursor:pointer;border:0;background:transparent;padding:8px;justify-content:center;font-weight:700;border-radius:10px;transition:background .13s,transform .13s}
 :where(.auth) button:hover{background:var(--hover);transform:translateY(-1px)}
 :where(.auth) button:active{transform:translateY(1px)}

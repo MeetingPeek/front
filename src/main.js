@@ -1,12 +1,14 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createWebHistory, RouterView } from 'vue-router'
+import FriendsView from './friend/FriendsView.vue'
 import { authRoutes, installAuthGuard } from './auth/routes.js'
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: { name: 'workspace-chat' } },
+    // 로그인 뒤 첫 화면은 친구 목록입니다 (12.11 결정).
+    { path: '/', name: 'friends', component: FriendsView },
     { path: '/chatroom/:id(\\d+)?', name: 'workspace-chat', component: () => import('./chat/WorkspaceView.vue') },
     { path: '/chatroom/invite/:token', name: 'chat-invite', component: () => import('./chat/InviteView.vue') },
     ...authRoutes,
