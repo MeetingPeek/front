@@ -52,7 +52,6 @@ onBeforeUnmount(() => { active = false })
     </div>
     <section v-else-if="meeting" class="workspace-canvas" aria-label="캔버스">
       <CanvasView :workspace-id="roomId" :meeting-id="meeting.meetingId" :user-id="userId" />
-      <small class="workspace-canvas-note">이 브라우저에서만 편집할 수 있어요</small>
     </section>
   </section>
 </template>

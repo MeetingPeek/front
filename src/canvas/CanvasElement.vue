@@ -1,0 +1,33 @@
+<script setup>
+// 캔버스 요소 하나의 모습. 편집 화면과 복기 화면이 같은 모양으로 그리도록 한곳에 둔다.
+import { pathData } from './ops.js'
+import { COLORS } from './schema.js'
+import { arrowHead, boxStyle, isWriting } from './render.js'
+
+defineProps({
+  el: { type: Object, required: true },
+})
+</script>
+
+<template>
+  <div :data-id="el.id" :class="['el', el.type]" :style="boxStyle(el)">
+    <template v-if="isWriting(el)">{{ el.text }}</template>
+    <svg v-else :width="Math.max(el.width, 1)" :height="Math.max(el.height, 1)">
+      <rect v-if="el.type === 'rect'" class="shape" :style="{ fill: COLORS[el.fill] }" :width="el.width" :height="el.height" rx="10" />
+      <ellipse
+        v-else-if="el.type === 'ellipse'"
+        class="shape"
+        :style="{ fill: COLORS[el.fill] }"
+        :cx="el.width / 2"
+        :cy="el.height / 2"
+        :rx="el.width / 2"
+        :ry="el.height / 2"
+      />
+      <template v-else>
+        <path class="ink" :d="pathData(el.points)" />
+        <path v-if="el.type === 'arrow'" class="ink" :d="arrowHead(el.points)" />
+        <path class="hit" :d="pathData(el.points)" />
+      </template>
+    </svg>
+  </div>
+</template>

@@ -8,7 +8,8 @@ import './meeting.css'
 const props = defineProps({
   roomId: { type: Number, required: true },
   token: { type: String, required: true },
-  canManage: { type: Boolean, default: false },
+  userId: { type: Number, required: true },
+  isWorkspaceOwner: { type: Boolean, default: false },
 })
 const emit = defineEmits(['expired', 'workspace-changed'])
 const router = useRouter()
@@ -117,7 +118,7 @@ onBeforeUnmount(() => { active = false })
             <time :datetime="meeting.updatedAt">{{ updatedFormat.format(new Date(meeting.updatedAt)) }}</time>
           </small>
         </RouterLink>
-        <div v-if="canManage" class="meeting-row-actions">
+        <div v-if="isWorkspaceOwner || meeting.creatorId === userId" class="meeting-row-actions">
           <button type="button" class="chat-quiet" :aria-label="meeting.title + ' 제목 수정'"
             title="제목 수정" @click="openDialog('rename', meeting)"><ChatIcon name="pen" /></button>
           <button type="button" class="chat-quiet meeting-delete-icon" :aria-label="meeting.title + ' 삭제'"

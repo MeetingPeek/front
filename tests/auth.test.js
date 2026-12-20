@@ -103,6 +103,33 @@ test('로그아웃은 서버가 실패해도 이 브라우저의 로그인을 �
   assert.equal(sessionStorage.getItem('meetingpeek.token'), null)
 })
 
+test('탈퇴하면 DELETE /me를 부르고 이 브라우저의 로그인을 지운다', async () => {
+  serve({ 'DELETE /api/user/me': [204] })
+  sessionStorage.setItem('meetingpeek.token', 'jwt-1')
+  const auth = freshStore()
+  auth.user = ME
+  await auth.withdraw()
+  assert.deepEqual(calls.map(c => [c.method, c.path, c.auth]), [['DELETE', '/api/user/me', 'Bearer jwt-1']])
+  assert.equal(auth.isLoggedIn, false)
+  assert.equal(sessionStorage.getItem('meetingpeek.token'), null)
+  assert.equal(auth.busy, false)
+})
+
+test('탈퇴가 거절되면(방장, 네트워크) 로그인을 그대로 두고 오류를 넘긴다', async () => {
+  serve({ 'DELETE /api/user/me': [409, { code: 'WORKSPACE_OWNER', message: '방장을 위임하거나 방을 삭제한 뒤 탈퇴해 주세요.' }] })
+  sessionStorage.setItem('meetingpeek.token', 'jwt-1')
+  const auth = freshStore()
+  auth.user = ME
+  await assert.rejects(auth.withdraw(), e => e.status === 409 && e.code === 'WORKSPACE_OWNER')
+  assert.equal(auth.isLoggedIn, true)
+  assert.equal(sessionStorage.getItem('meetingpeek.token'), 'jwt-1')
+
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch') }
+  await assert.rejects(auth.withdraw(), e => e.code === 'NETWORK_ERROR')
+  assert.equal(auth.isLoggedIn, true)
+  assert.equal(auth.busy, false)
+})
+
 test('가드: 저장된 토큰이 있으면 /me로 복구하고, 401이면 로그인 화면으로 보낸다', async () => {
   const protectedPage = { fullPath: '/canvas', meta: {} }
 

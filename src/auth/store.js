@@ -67,6 +67,11 @@ export const useAuthStore = defineStore('auth', {
       await this.run(() => api.logout(token)).catch(() => {})
       this.clear()
     },
+    // 로그아웃과 달리 서버가 거절하면(방장, 네트워크 등) 로그인을 그대로 두고 오류를 넘깁니다.
+    async withdraw() {
+      await this.run(() => api.withdraw(this.token))
+      this.clear()
+    },
     rememberRedirect(path) {
       sessionStorage.setItem(REDIRECT_KEY, safePath(path))
     },

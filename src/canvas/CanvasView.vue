@@ -1,11 +1,15 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useCanvasStore, useWorkspaceCanvas } from './store.js'
-import { arrowFromPoints, pathData, strokeFromPoints } from './ops.js'
-import { COLORS, defaultsFor } from './schema.js'
+import { useCanvasStore, useMeetingCanvas, useWorkspaceCanvas } from './store.js'
+import { arrowFromPoints, limitPoints, pathData, strokeFromPoints } from './ops.js'
+import { useLiveCanvas } from './live.js'
+import { useAuthStore } from '../auth/store.js'
+import { defaultsFor } from './schema.js'
+import { arrowHead, isWriting, textStyle } from './render.js'
 import { TOOL_BY_KEY } from './tools.js'
 import { handlesFor, resizeChanges } from './geometry.js'
 import CanvasToolbar from './CanvasToolbar.vue'
+import CanvasElement from './CanvasElement.vue'
 import './canvas.css'
 
 const BOARD = { width: 2000, height: 1200 }
@@ -18,12 +22,27 @@ const SIZE = {
 
 const props = defineProps({
   workspaceId: { type: Number, default: null },
-  meetingId: { type: Number, default: null },
   userId: { type: Number, default: null },
+  // 회의 캔버스면 서버와 실시간으로 맞춘다(live.js). 없으면 이 브라우저 안에서만 편집한다.
+  meetingId: { type: Number, default: null },
 })
-const store = props.workspaceId == null
-  ? useCanvasStore()
-  : useWorkspaceCanvas(props.userId, props.workspaceId, props.meetingId)
+const auth = useAuthStore()
+const live = props.meetingId == null ? null : useLiveCanvas({
+  meetingId: props.meetingId,
+  workspaceId: props.workspaceId,
+  store: useMeetingCanvas(props.meetingId),
+  token: auth.token,
+  me: props.userId ?? auth.user?.userId,
+})
+const store = live ? null
+  : props.workspaceId == null ? useCanvasStore() : useWorkspaceCanvas(props.userId, props.workspaceId)
+// 화면이 읽는 요소들. 회의면 확정된 보드에 확정 전 내 편집을 겹친 모습이다.
+const els = computed(() => (live ? live.view.value.elements : store.elements))
+const list = computed(() => (live ? live.view.value.list : store.list))
+// 요소를 바꾸는 유일한 길. 회의면 서버로 보내고, 아니면 바로 스토어에 넣는다.
+const commit = (op, opId) => (live ? live.commit(op, opId) : store.apply(op))
+// 새로 만든 요소가 서버 ID를 받으면 임시 ID를 서버 ID로 바꿔 읽는다.
+const rid = id => (live && id != null ? live.resolveId(id) : id)
 const tool = ref('select')
 const selectedId = ref(null)
 const board = ref(null)
@@ -53,50 +72,23 @@ function newId() {
 // 화면에 그릴 모습. 옮기거나 크기를 바꾸는 중이면 아직 확정 안 된 값을 덮어 보여 준다.
 function display(el) {
   const d = drag.value
-  if (d && d.id === el.id) return { ...el, x: el.x + d.dx, y: el.y + d.dy }
+  if (d && rid(d.id) === el.id) return { ...el, x: el.x + d.dx, y: el.y + d.dy }
   const r = resize.value
-  if (r?.changes && r.id === el.id) return { ...el, ...r.changes }
+  if (r?.changes && rid(r.id) === el.id) return { ...el, ...r.changes }
   return el
 }
 
-const shown = computed(() => store.list.map(display))
+const shown = computed(() => list.value.map(display))
 
 // 선택 도구로 고른 요소에만 크기 조절 손잡이를 보여 준다.
 const handles = computed(() => {
-  const el = store.elements[selectedId.value]
+  const el = els.value[rid(selectedId.value)]
   if (tool.value !== 'select' || editing.value || !el) return []
   return handlesFor(display(el))
 })
 
 // 글자 요소의 모양. 속성표의 값(색 이름, 글씨 크기, 정렬)을 CSS로 옮긴다.
 // 메모, 텍스트에 속성을 더하면 여기에도 한 줄 더한다.
-function textStyle(el) {
-  return {
-    color: COLORS[el.textColor],
-    fontSize: el.fontSize + 'px',
-    textAlign: el.textAlign,
-    background: el.fill && COLORS[el.fill],
-  }
-}
-
-function boxStyle(el) {
-  const size = el.type === 'memo' || el.type === 'text'
-    ? { width: el.width + 'px', minHeight: el.height + 'px' }
-    : { width: el.width + 'px', height: el.height + 'px' }
-  return { left: el.x + 'px', top: el.y + 'px', ...size, ...(isWriting(el) ? textStyle(el) : {}) }
-}
-
-// 화살표 머리: 마지막 점에서 선 방향 반대로 두 갈래를 긋는다.
-function arrowHead(points) {
-  if (points.length < 2) return ''
-  const [x0, y0] = points[0]
-  const [x1, y1] = points[points.length - 1]
-  const angle = Math.atan2(y1 - y0, x1 - x0)
-  const len = 16
-  const wing = a => `${x1 - len * Math.cos(a)} ${y1 - len * Math.sin(a)}`
-  return `M${wing(angle - 0.5)} L${x1} ${y1} L${wing(angle + 0.5)}`
-}
-
 function toBoard(e) {
   const r = board.value.getBoundingClientRect()
   return { x: e.clientX - r.left, y: e.clientY - r.top }
@@ -105,8 +97,6 @@ function toBoard(e) {
 function hitId(target) {
   return target?.closest?.('[data-id]')?.dataset.id ?? null
 }
-
-const isWriting = el => el.type === 'memo' || el.type === 'text'
 
 // --- 메모와 텍스트 편집 ---
 
@@ -131,9 +121,9 @@ function commitEdit() {
   if (ed.id === null) {
     if (!ed.text.trim()) return
     const { type, x, y, width, height, text } = ed
-    store.apply({ kind: 'create', element: { id: newId(), type, x, y, width, height, text } })
-  } else if (store.elements[ed.id] && store.elements[ed.id].text !== ed.text) {
-    store.apply({ kind: 'update', id: ed.id, changes: { text: ed.text } })
+    commit({ kind: 'create', element: { id: newId(), type, x, y, width, height, text } })
+  } else if (els.value[rid(ed.id)] && els.value[rid(ed.id)].text !== ed.text) {
+    commit({ kind: 'update', id: rid(ed.id), changes: { text: ed.text } })
   }
 }
 
@@ -156,13 +146,13 @@ function onPointerDown(e) {
 
   const p = toBoard(e)
   const id = hitId(e.target)
-  const el = id && store.elements[id]
+  const el = id && els.value[id]
 
   switch (tool.value) {
     case 'select': {
       const handle = e.target.closest('[data-handle]')?.dataset.handle
-      if (handle && store.elements[selectedId.value]) {
-        resize.value = { id: selectedId.value, handle, startX: e.clientX, startY: e.clientY, changes: null }
+      if (handle && els.value[rid(selectedId.value)]) {
+        resize.value = { id: rid(selectedId.value), handle, startX: e.clientX, startY: e.clientY, changes: null }
         break
       }
       selectedId.value = id
@@ -179,9 +169,13 @@ function onPointerDown(e) {
     case 'arrow':
       draft.value = { type: tool.value, x0: p.x, y0: p.y, x1: p.x, y1: p.y }
       break
-    case 'pen':
-      draft.value = { type: 'stroke', points: [[Math.round(p.x), Math.round(p.y)]] }
+    case 'pen': {
+      const point = [Math.round(p.x), Math.round(p.y)]
+      draft.value = { type: 'stroke', points: [point] }
+      live?.startStroke()
+      live?.strokePoint(point)
       break
+    }
     case 'eraser':
       erase(id)
       draft.value = { type: 'erasing' }
@@ -192,10 +186,15 @@ function onPointerDown(e) {
   window.addEventListener('pointercancel', onPointerUp)
 }
 
+// 보드 위에서 움직이면 다른 참여자에게 내 커서를 보여 준다. 실제 전송은 live.js가 모아서 한다.
+function onBoardPointerMove(e) {
+  if (live) live.moveCursor(toBoard(e))
+}
+
 function onPointerMove(e) {
   const r = resize.value
   if (r) {
-    const el = store.elements[r.id]
+    const el = els.value[rid(r.id)]
     if (el) r.changes = resizeChanges(el, r.handle, e.clientX - r.startX, e.clientY - r.startY)
     return
   }
@@ -210,7 +209,11 @@ function onPointerMove(e) {
   if (!f) return
   if (f.type === 'erasing') return erase(hitId(document.elementFromPoint(e.clientX, e.clientY)))
   const p = toBoard(e)
-  if (f.type === 'stroke') f.points.push([Math.round(p.x), Math.round(p.y)])
+  if (f.type === 'stroke') {
+    const point = [Math.round(p.x), Math.round(p.y)]
+    f.points.push(point)
+    live?.strokePoint(point)
+  }
   else Object.assign(f, { x1: p.x, y1: p.y })
 }
 
@@ -221,15 +224,15 @@ function onPointerUp() {
 
   const r = resize.value
   resize.value = null
-  if (r?.changes && store.elements[r.id]) store.apply({ kind: 'update', id: r.id, changes: r.changes })
+  if (r?.changes && els.value[rid(r.id)]) commit({ kind: 'update', id: rid(r.id), changes: r.changes })
 
   const d = drag.value
   drag.value = null
-  if (d?.moved && store.elements[d.id]) {
-    const el = store.elements[d.id]
-    store.apply({
+  if (d?.moved && els.value[rid(d.id)]) {
+    const el = els.value[rid(d.id)]
+    commit({
       kind: 'update',
-      id: d.id,
+      id: rid(d.id),
       changes: { x: Math.max(0, Math.round(el.x + d.dx)), y: Math.max(0, Math.round(el.y + d.dy)) },
     })
   }
@@ -238,18 +241,20 @@ function onPointerUp() {
   const box = draftBox.value
   draft.value = null
   if (f?.type === 'stroke') {
-    store.apply({ kind: 'create', element: strokeFromPoints(newId(), f.points) })
+    const element = strokeFromPoints(newId(), limitPoints(f.points))
+    if (live) live.endStroke(element)
+    else commit({ kind: 'create', element })
   } else if (f?.type === 'arrow') {
     // 거의 끌지 않은 화살표는 만들지 않는다. 방향을 알 수 없어서다.
     if (Math.hypot(f.x1 - f.x0, f.y1 - f.y0) < 8) return
     const from = [Math.round(f.x0), Math.round(f.y0)]
     const to = [Math.round(f.x1), Math.round(f.y1)]
-    store.apply({ kind: 'create', element: arrowFromPoints(newId(), from, to) })
+    commit({ kind: 'create', element: arrowFromPoints(newId(), from, to) })
   } else if (box) {
     // 거의 끌지 않았으면 클릭한 자리에 기본 크기로 만든다.
     const small = box.width < 5 && box.height < 5
     const shape = small ? { x: box.x, y: box.y, ...SIZE.shape } : box
-    store.apply({ kind: 'create', element: { id: newId(), type: f.type, ...roundBox(shape) } })
+    commit({ kind: 'create', element: { id: newId(), type: f.type, ...roundBox(shape) } })
   }
 }
 
@@ -258,14 +263,15 @@ function roundBox({ x, y, width, height }) {
 }
 
 function erase(id) {
-  if (!id || !store.elements[id]) return
-  if (selectedId.value === id) selectedId.value = null
-  store.apply({ kind: 'delete', id })
+  id = rid(id)
+  if (!id || !els.value[id]) return
+  if (rid(selectedId.value) === id) selectedId.value = null
+  commit({ kind: 'delete', id })
 }
 
 function onDoubleClick(e) {
   if (tool.value !== 'select') return
-  const el = store.elements[hitId(e.target)]
+  const el = els.value[hitId(e.target)]
   if (el && isWriting(el)) editExisting(el)
 }
 
@@ -318,7 +324,13 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
         </dl>
       </div>
       <CanvasToolbar v-model="tool" />
-      <span class="count">요소 {{ store.list.length }}개</span>
+      <span class="count">
+        <b v-if="live && live.status.value !== 'live'" class="live-state" role="status">
+          {{ live.status.value === 'connecting' ? '연결하는 중' : live.status.value === 'offline' ? '연결 끊김, 다시 연결하는 중' : '연결 종료' }}
+        </b>
+        요소 {{ list.length }}개
+      </span>
+      <p v-if="live?.notice.value" class="live-notice" role="alert">{{ live.notice.value }}</p>
 
       <div class="scroller">
         <div
@@ -327,38 +339,19 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
           :class="`tool-${tool}`"
           :style="{ width: BOARD.width + 'px', height: BOARD.height + 'px' }"
           @pointerdown="onPointerDown"
+          @pointermove="onBoardPointerMove"
           @dblclick="onDoubleClick"
         >
-          <p v-if="!store.list.length && !editing" class="empty">메모나 펜으로 회의를 시작해 보세요.</p>
+          <p v-if="!list.length && !editing" class="empty">메모나 펜으로 회의를 시작해 보세요.</p>
 
           <!-- 모든 요소를 order 순서대로 그린다. 나중에 만든 것이 위에 온다. -->
-          <div
+          <CanvasElement
             v-for="el in shown"
-            v-show="editing?.id !== el.id"
+            v-show="rid(editing?.id) !== el.id"
             :key="el.id"
-            :data-id="el.id"
-            :class="['el', el.type, { selected: tool === 'select' && selectedId === el.id }]"
-            :style="boxStyle(el)"
-          >
-            <template v-if="isWriting(el)">{{ el.text }}</template>
-            <svg v-else :width="Math.max(el.width, 1)" :height="Math.max(el.height, 1)">
-              <rect v-if="el.type === 'rect'" class="shape" :style="{ fill: COLORS[el.fill] }" :width="el.width" :height="el.height" rx="10" />
-              <ellipse
-                v-else-if="el.type === 'ellipse'"
-                class="shape"
-                :style="{ fill: COLORS[el.fill] }"
-                :cx="el.width / 2"
-                :cy="el.height / 2"
-                :rx="el.width / 2"
-                :ry="el.height / 2"
-              />
-              <template v-else>
-                <path class="ink" :d="pathData(el.points)" />
-                <path v-if="el.type === 'arrow'" class="ink" :d="arrowHead(el.points)" />
-                <path class="hit" :d="pathData(el.points)" />
-              </template>
-            </svg>
-          </div>
+            :el="el"
+            :class="{ selected: tool === 'select' && rid(selectedId) === el.id }"
+          />
 
           <svg class="draft" :width="BOARD.width" :height="BOARD.height">
             <rect v-if="draftBox && draft.type === 'rect'" v-bind="draftBox" rx="10" />
@@ -374,13 +367,26 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
               <path class="ink" :d="arrowHead([[draft.x0, draft.y0], [draft.x1, draft.y1]])" />
             </template>
             <path v-else-if="draft?.type === 'stroke'" class="ink" :d="pathData(draft.points)" />
+            <!-- 다른 참여자가 그리는 중인 펜. 저장되면 확정 획으로 바뀐다. -->
+            <path v-for="s in live?.strokes.value" :key="s.key" class="ink remote" :style="{ stroke: s.color }" :d="pathData(s.points)" />
           </svg>
+
+          <div
+            v-for="c in live?.cursors.value"
+            :key="c.who"
+            class="remote-cursor"
+            :style="{ left: c.x + 'px', top: c.y + 'px', '--who': c.color }"
+            aria-hidden="true"
+          >
+            <svg width="18" height="18" viewBox="0 0 18 18"><path d="M2 2l5 14 2-6 6-2z" /></svg>
+            <span>{{ c.name }}</span>
+          </div>
 
           <div
             v-for="h in handles"
             :key="h.name"
             :data-handle="h.name"
-            :class="['handle', h.name, { outset: isWriting(store.elements[selectedId]) }]"
+            :class="['handle', h.name, { outset: isWriting(els[rid(selectedId)]) }]"
             :style="{ left: h.x + 'px', top: h.y + 'px' }"
           />
 

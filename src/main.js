@@ -1,6 +1,7 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createWebHistory, RouterView } from 'vue-router'
+import FriendsView from './friend/FriendsView.vue'
 import { authRoutes, installAuthGuard } from './auth/routes.js'
 
 const workspaceView = () => import('./chat/WorkspaceView.vue')
@@ -8,12 +9,15 @@ const workspaceView = () => import('./chat/WorkspaceView.vue')
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: { name: 'workspace-chat' } },
+    // 로그인 뒤 첫 화면은 친구 목록입니다 (12.11 결정).
+    { path: '/', name: 'friends', component: FriendsView },
     { path: '/chatroom/:id(\\d+)?', name: 'workspace-chat', component: workspaceView },
     { path: '/chatroom/:id(\\d+)/meeting/:meetingId(\\d+)', name: 'workspace-meeting', component: workspaceView },
     { path: '/chatroom/invite/:token', name: 'chat-invite', component: () => import('./chat/InviteView.vue') },
     ...authRoutes,
     { path: '/canvas', component: () => import('./canvas/CanvasView.vue') },
+    // 복기 예시 (front issue #1). 서버 연동 전 예시 회의로 확인합니다.
+    { path: '/replay', component: () => import('./replay/ReplayView.vue') },
     // 없는 주소는 홈으로. 항상 마지막에 둡니다.
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

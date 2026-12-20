@@ -96,3 +96,10 @@ export function toRow(el) {
 export function fromRow({ element_id, type, data, version }) {
   return { id: String(element_id), type, ...data, version }
 }
+
+// 서버가 받는 펜 획은 최대 2,000점이다(back docs/canvas.md). 넘으면 고르게 덜어 내되 처음과 끝 점은 남긴다.
+export function limitPoints(points, max = 2000) {
+  if (points.length <= max) return points
+  const step = (points.length - 1) / (max - 1)
+  return Array.from({ length: max }, (_, i) => points[Math.round(i * step)])
+}

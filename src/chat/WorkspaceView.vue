@@ -181,6 +181,7 @@ async function logout() {
       <div class="chat-profile" v-if="auth.user">
         <span class="chat-avatar avatar-you" aria-hidden="true">{{ auth.user.nickname.slice(-2) }}</span>
         <b>{{ auth.user.nickname }}</b>
+        <RouterLink :to="{ name: 'friends' }" class="chat-quiet">친구</RouterLink>
         <button type="button" class="chat-quiet" :disabled="auth.busy" @click="logout">로그아웃</button>
       </div>
     </header>
@@ -217,8 +218,8 @@ async function logout() {
         </div>
 
         <div class="workspace-chat-body" :class="{ 'workspace-board-open': boardOpen }">
-          <MeetingList v-if="meetingsOpen" :key="roomId" :room-id="roomId" :token="auth.token"
-            :can-manage="(members.find(member => member.owner)?.userId ?? room.ownerId) === auth.user.userId"
+          <MeetingList v-if="meetingsOpen" :key="roomId" :room-id="roomId" :token="auth.token" :user-id="auth.user.userId"
+            :is-workspace-owner="(members.find(member => member.owner)?.userId ?? room.ownerId) === auth.user.userId"
             @expired="expire" @workspace-changed="refreshWorkspace" />
           <MeetingBoard v-else-if="meetingId !== null" :key="roomId + ':' + meetingId"
             :room-id="roomId" :meeting-id="meetingId" :token="auth.token" :user-id="auth.user.userId"
