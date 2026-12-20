@@ -1,0 +1,116 @@
+/* 로그인한 뒤 화면(헤더, 친구 목록 등). prototype-site/style.css에서 쓰는 부분을 옮기고 .app 아래로 묶었습니다. */
+body{margin:0}
+.app{--ink:#0a1831;--sun:#ffdf75;--sky:#69bcf5;--mint:#a8e7ca;--pink:#ffbdc7;--paper:#fffdf7;--edge:2px solid var(--ink);--shadow:3px 3px var(--ink);
+  --line:#e1e5eb;--line-strong:#c9d0da;--muted:#5d6879;--subtle:#f7f6f1;--hover:#eef1f5;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:20px;--s6:24px;--s8:32px;
+  --font:"Pretendard Variable","Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  font:15px/1.5 var(--font);letter-spacing:-.02em;color:var(--ink);background:var(--paper)}
+.app *{box-sizing:border-box}
+.app :is(h2,h3,p){margin:0}.app h2{font-size:20px;letter-spacing:-.03em}.app h3{font-size:16px}
+/* 버튼, 입력칸은 글꼴만 물려받고 굵기는 아래 버튼 규칙이 정합니다. :where는 우선순위를 0으로 둡니다. */
+:where(.app) :where(button,input){font:inherit;letter-spacing:inherit;color:inherit}
+.app :where(button,.row,header,strong,main,nav,h3,.item,form,.split,.friendLink){display:flex;align-items:center;gap:10px}
+:where(.app) :is(button,.friendLink){cursor:pointer;border:0;background:transparent;padding:8px;justify-content:center;font-weight:700;border-radius:10px;
+  text-decoration:none;transition:background .13s,transform .13s}
+:where(.app) :is(button,.friendLink):hover{background:var(--hover);transform:translateY(-1px)}
+:where(.app) :is(button,.friendLink):active{transform:translateY(1px)}
+.app button:disabled{opacity:.6;cursor:default;transform:none}
+.app svg{flex:none}
+.app small{font-size:12px;font-weight:500;color:var(--muted);letter-spacing:0}
+.app .grow{flex:1;min-width:0}
+.app .primary{border:var(--edge);padding:var(--s2) var(--s4);background:var(--sun)}
+.app .outline{border:1px solid var(--line-strong);background:white;padding:var(--s2) var(--s4)}
+.app .outline:hover{border-color:var(--ink);background:white}
+.app .small{padding:4px 10px;font-size:13px;flex:none}
+.app .yellow{background:var(--sun)}.app .blue{background:var(--sky)}
+
+/* 헤더 */
+.app header{height:64px;padding:0 var(--s6) 0 var(--s4);border-bottom:1px solid var(--line);background:white}
+.app strong{font:800 22px/1 var(--font);letter-spacing:-.04em}
+.app strong img{width:36px;border:1.5px solid var(--ink);border-radius:10px}
+.app .avatar{display:inline-grid;place-items:center;font-size:11px;font-style:normal;font-weight:700;width:32px;height:32px;border:1.5px solid var(--ink);border-radius:50%;flex:none}
+.app .friendLink{position:relative;margin-right:var(--s2);color:var(--ink)}
+.app .badge{position:absolute;top:2px;left:22px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#ff5d73;color:white;font-size:11px;font-weight:800;
+  line-height:17px;text-align:center;border:1.5px solid white}
+
+/* 본문: 왼쪽 워크스페이스 줄과 가운데 내용 */
+.app main{height:calc(100dvh - 64px);align-items:stretch;gap:0}
+.app nav{width:72px;flex:none;flex-direction:column;padding:var(--s4) 0;gap:var(--s3);background:var(--subtle);border-right:1px solid var(--line)}
+.app .home{flex:1;display:flex;flex-direction:column;padding:var(--s8) clamp(var(--s6),4vw,56px) 0;overflow:auto;background:white}
+.app .home .row,.app .item,.app dialog .row{justify-content:space-between}
+.app .home>.row>h2{margin-right:auto}
+.app .split{align-items:stretch;min-height:0;flex:1}
+.app .content{flex:1;display:flex;flex-direction:column;overflow:auto;padding:var(--s6) var(--s8) var(--s6) 0}
+
+/* 목록 줄 */
+.app .item{padding:var(--s2);border-bottom:1px solid var(--line);gap:var(--s2)}
+.app .item:hover{background:var(--subtle)}
+.app .item .grow{justify-content:start;font-size:15px;font-weight:600;padding:var(--s2) 0}
+.app .item small.state{color:var(--muted);font-size:12px;flex:none;display:inline}
+.app .inbox-title{margin:var(--s4) 0 var(--s1);font-size:14px;color:var(--muted)}.app .inbox-title small{color:var(--ink)}
+.app .request{padding:var(--s3) var(--s2);background:rgb(255 223 117/.14)}
+.app .request .grow{line-height:1.4;display:block}.app .request .grow small{display:block;color:var(--muted)}
+.app .friend-row{justify-content:flex-start;padding:var(--s3) var(--s2);font-weight:600}
+
+/* 친구 검색 */
+#friend-search{flex:none;align-self:flex-start;width:min(330px,100%);padding:var(--s2) var(--s3);border:1px solid var(--line-strong);border-radius:12px;background:white;margin-bottom:var(--s2)}
+#friend-search:focus{outline:0;border-color:var(--ink)}
+.app .search-result{margin:auto;width:100%}
+
+/* 그림과 안내 */
+.app .vignette{display:grid;justify-items:center;text-align:center;gap:15px;margin:auto;padding:18px;word-break:keep-all}
+.app .vignette h3{justify-content:center}
+.app .scene{display:block;width:min(200px,100%);overflow:visible}
+.app :is(.buddy,.pupils,.paws){transition:transform .35s cubic-bezier(.2,1.45,.4,1),opacity .18s;transform-origin:120px 130px}
+.app .search :is(.pupils,.glass){animation:look-around 2.7s ease-in-out infinite}
+@keyframes look-around{0%,100%{translate:-9px 0}50%{translate:8px 0}}
+
+/* 친구가 없을 때: 친구 추가 버튼에 올리면 웃는 얼굴 */
+.app .home:has(.friend-empty) .content{padding:0}
+.app .friend-empty{position:relative;margin:auto;text-align:center;padding:12px 0 clamp(16px,8vh,80px)}
+.app .friend-empty svg{display:block;width:clamp(152px,31vh,252px);max-width:100%;margin:auto}
+.app .friend-empty p{font-size:25px;font-weight:800;letter-spacing:-.05em;line-height:1.45;margin:16px 0 0}
+.app .friend-empty p span{font-size:.78em;font-weight:700}
+.app .friend-head{transform:translateY(31px) scaleY(.88);transform-origin:130px 20px}
+.app .friend-face{transform:translateY(10px)}
+.app :is(.friend-head,.friend-face,.friend-gaze,.friend-arm){transition:transform .38s cubic-bezier(.22,1.38,.45,1)}
+.app .friend-arm{transform-origin:60px 160px}
+.app :is(.friend-sad,.friend-smile,.friend-joy){transition:opacity .15s ease,transform .24s ease}
+.app :is(.friend-smile,.friend-joy){opacity:0;transform:scale(.5);transform-origin:130px 120px}
+.app .friend-joy{transform-origin:130px 84px}
+.app .home:has(.add-friend:is(:hover,:focus-visible,:active)){
+  .friend-head,.friend-face{transform:none}
+  .friend-gaze{transform:translate(4px,-19px)}
+  .friend-sad{opacity:0}
+  .friend-arm{transform:rotate(21deg)}
+  .friend-smile,.friend-joy{opacity:1;transform:none;transition-delay:.08s}
+  .add-friend{background:var(--sun);box-shadow:var(--shadow)}
+}
+
+/* 창(친구 추가, 프로필) */
+.app dialog{width:min(94%,430px);padding:24px;border:var(--edge);box-shadow:5px 5px;border-radius:20px;color:inherit;background:white}
+.app dialog::backdrop{background:#07152e55}
+.app dialog .row,.app dialog p,.app dialog .outline{margin-bottom:var(--s4)}
+.app dialog form{margin:var(--s3) 0;border:1px solid var(--line-strong);border-radius:14px;padding:var(--s1) var(--s1) var(--s1) var(--s2);background:white;transition:border-color .13s}
+.app dialog form:focus-within{border-color:var(--ink)}
+.app dialog form input{padding:var(--s2) var(--s1);outline:0;min-width:0;flex:1;border:0}
+.app dialog form .primary{padding:var(--s2);flex:none}
+.app dialog .find-result:not(:empty){margin-top:var(--s3)}.app dialog .find-result p{margin:0;color:#c2334c;font-size:13px;font-weight:600}
+.app dialog form:has([aria-invalid=true]){border-color:#d6455d;background:#fff6f7}
+.app dialog form:has([aria-invalid=true]) input{background:transparent}
+
+/* 알림 */
+.app .toast{position:fixed;z-index:50;left:50%;bottom:28px;translate:-50% 0;padding:10px 18px;border:var(--edge);border-radius:14px;background:white;box-shadow:var(--shadow);font-weight:600;animation:toast 2.6s ease both}
+@keyframes toast{0%{opacity:0;translate:-50% 10px}8%,85%{opacity:1;translate:-50% 0}100%{opacity:0}}
+
+@media (prefers-reduced-motion:reduce){
+  .app .toast,.app .scene *,.app .friend-empty svg *{transition:none!important;animation:none!important}
+}
+@media(max-width:900px){.app nav{width:62px}}
+@media(max-width:740px){
+  .app header{padding:0 8px;height:56px;gap:0}.app strong{font-size:19px;gap:4px}.app strong img{width:33px}
+  .app .friendLink{margin:0;font-size:0;gap:0}.app header .profile{font-size:0;gap:0}
+  .app main{height:calc(100dvh - 56px);flex-direction:column;overflow:auto}
+  .app nav{width:100%;height:56px;flex-direction:row;padding:0 var(--s3);border:0;border-bottom:1px solid var(--line);gap:var(--s3);overflow:auto}
+  .app .split{display:block;overflow:auto}.app .content{padding-right:0}.app .item{gap:0}.app .item small{display:none}
+}

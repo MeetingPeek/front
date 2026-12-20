@@ -166,6 +166,7 @@ async function logout() {
       <div class="chat-profile" v-if="auth.user">
         <span class="chat-avatar avatar-you" aria-hidden="true">{{ auth.user.nickname.slice(-2) }}</span>
         <b>{{ auth.user.nickname }}</b>
+        <RouterLink :to="{ name: 'friends' }" class="chat-quiet">친구</RouterLink>
         <button type="button" class="chat-quiet" :disabled="auth.busy" @click="logout">로그아웃</button>
       </div>
     </header>
