@@ -79,3 +79,14 @@ textarea.editor.text{font-weight:800;background:rgb(255 255 255/.7)}
 /* 메모와 텍스트는 선택 점선이 7px 바깥에 있어서 손잡이도 점선 모서리에 맞춥니다. */
 .handle.outset.nw{margin:-7px 0 0 -7px}.handle.outset.ne{margin:-7px 0 0 7px}
 .handle.outset.sw{margin:7px 0 0 -7px}.handle.outset.se{margin:7px 0 0 7px}
+
+/* 회의 실시간: 연결 상태, 안내, 다른 참여자의 커서와 그리는 중인 펜 */
+.count .live-state{margin-right:8px;padding:2px 8px;border-radius:999px;background:#fff1d6;color:#8a5a00;font-weight:700}
+.live-notice{position:absolute;z-index:3;top:84px;left:50%;translate:-50% 0;margin:0;padding:8px 14px;max-width:min(90%,520px);
+  border:var(--edge);box-shadow:var(--shadow);border-radius:12px;background:white;font-size:14px;font-weight:600}
+.draft .ink.remote{opacity:.55}
+.remote-cursor{position:absolute;z-index:2;pointer-events:none;translate:-2px -2px;transition:left .06s linear,top .06s linear}
+.remote-cursor svg{display:block}
+.remote-cursor path{fill:var(--who);stroke:white;stroke-width:1.5;stroke-linejoin:round}
+.remote-cursor span{position:absolute;left:14px;top:14px;padding:1px 7px;border-radius:8px;background:var(--who);color:white;
+  font-size:12px;font-weight:700;white-space:nowrap}

@@ -11,9 +11,10 @@
 //   loadCanvas()      → { elements, lastAppliedSeq }   (api.getCanvas)
 //   loadEvents(after) → { items, nextAfter, hasMore }  (api.getEvents)
 //   store             → apply(op), reset()              (canvas/store.js)
+//   onEvent(event)    → 이벤트 하나를 적용한 뒤 (선택). 내 편집 정리, 임시 선 지우기, 덮어쓰기 안내에 쓴다.
 import { elementFromApi, toOp } from './events.js'
 
-export function createCanvasSync({ store, loadCanvas, loadEvents, onError = () => {} }) {
+export function createCanvasSync({ store, loadCanvas, loadEvents, onError = () => {}, onEvent = () => {} }) {
   let lastSeq = null // 마지막으로 적용한 순번. null이면 아직 보드를 불러오는 중
   let status = 'idle' // idle | loading | live | stopped
   const pending = new Map() // 아직 적용하지 못한 이벤트 (순번 → 이벤트)
@@ -56,6 +57,12 @@ export function createCanvasSync({ store, loadCanvas, loadEvents, onError = () =
       const op = toOp(event)
       if (op) store.apply(op)
       lastSeq = event.seq
+      try {
+        onEvent(event)
+      } catch (error) {
+        // 화면 쪽 후처리 실패가 동기화를 멈추게 하지 않는다.
+        console.error(error)
+      }
     }
   }
 
