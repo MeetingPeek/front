@@ -1,0 +1,62 @@
+/* 회의 복기 화면. prototype-site/style.css의 .timeline, .scrubber, .stamp, .msg, .bubble을 옮겼습니다.
+   보드 요소 모양은 canvas.css를 그대로 씁니다. */
+.replay{flex-direction:column;--line:#e1e5eb;--subtle:#f7f6f1}
+.replay-head{display:flex;align-items:baseline;gap:12px;height:56px;padding:0 20px;flex:none;border-bottom:1px solid var(--line);background:white}
+.replay-head h2{margin:0;font-size:18px}
+.replay small{font-size:12px;font-weight:500;color:var(--muted);letter-spacing:0}
+.replay-body{flex:1;display:flex;min-height:0}
+
+/* 보드: 과거 시점은 읽기 전용이라 포인터 조작이 없다 */
+.replay .board.locked,.replay .board.locked .el{cursor:default}
+.replay .el.focus:is(.memo,.text){outline:4px solid var(--sun);outline-offset:7px}
+.replay .el.focus .ink,.replay .el.focus .shape{stroke:#e0a800;stroke-width:7}
+.replay .empty{left:50%}
+.replay-mode{position:absolute;z-index:2;top:22px;left:50%;translate:-50% 0;display:flex;align-items:center;gap:6px;white-space:nowrap;
+  border:var(--edge);box-shadow:var(--shadow);background:white;border-radius:15px;padding:6px}
+.replay-mode b{padding:0 12px}
+.replay-mode .primary{background:var(--sun);border:var(--edge);padding:6px 14px}
+.replay-error{position:absolute;z-index:3;top:84px;left:50%;translate:-50% 0;margin:0;padding:8px 14px;border-radius:10px;background:#ffe3e7;color:#a3122a;font-weight:700}
+
+/* 타임라인 */
+.replay .timeline{position:absolute;z-index:2;bottom:24px;left:50%;translate:-50% 0;width:min(86%,560px);display:flex;align-items:center;gap:10px;
+  white-space:nowrap;border:var(--edge);box-shadow:var(--shadow);background:white;border-radius:15px;padding:7px 17px 7px 8px;font-size:14px}
+.replay .timeline > button{padding:3px}
+.replay .timeline .play{background:var(--sky);border:var(--edge);border-radius:50%;width:38px;height:38px;flex:none}
+.replay .timeline button:disabled{opacity:.32;cursor:default;transform:none}
+.replay .timeline b{min-width:150px;text-align:center;font-variant-numeric:tabular-nums}
+.replay .scrubber{position:relative;flex:1;min-width:40px}
+.replay .scrubber input{display:block;width:100%;height:32px;margin:0;accent-color:var(--ink);cursor:grab;touch-action:none}
+.replay .scrubber input:active{cursor:grabbing}
+.replay .stamp{display:none;position:absolute;pointer-events:none;bottom:calc(100% + 11px);left:calc(8px + (100% - 16px)*var(--progress));translate:-50% 0;
+  background:#101114;color:white;padding:8px 13px;border-radius:9px;font:600 14px/1.4 var(--font);font-variant-numeric:tabular-nums;letter-spacing:0;box-shadow:0 3px 8px #0002}
+.replay .stamp:after{content:"";position:absolute;top:calc(100% - 1px);left:50%;translate:-50% 0;border:7px solid transparent;border-top-color:#101114}
+.replay .scrubber input:is(:active,:focus-visible):enabled + .stamp{display:block}
+.replay .units{position:absolute;right:0;bottom:calc(100% + 8px);display:flex;gap:2px;padding:3px;background:white;border:var(--edge);border-radius:12px;box-shadow:var(--shadow);font-size:13px}
+.replay .units button{border-radius:9px;padding:3px 10px}
+.replay .units button.active{background:var(--sun)}
+
+/* 회의 채팅 */
+.replay-chat{width:340px;flex:none;display:flex;flex-direction:column;border-left:1px solid var(--line);background:white;min-height:0}
+.replay-chat h3{display:flex;align-items:center;gap:8px;margin:0;height:52px;padding:0 20px;font-size:15px;border-bottom:1px solid var(--line)}
+.replay-log{flex:1;overflow:auto;padding:12px 20px}
+.replay .msg{display:flex;gap:8px;align-items:flex-start;margin-bottom:16px;font-size:14px}
+.replay .msg > div{max-width:80%}
+.replay .msg small{margin:0 4px;font-size:11px}
+.replay .mine{flex-direction:row-reverse}
+.replay .mine > div{text-align:right}
+.replay .avatar{display:inline-grid;place-items:center;font-size:11px;font-style:normal;font-weight:700;width:32px;height:32px;border:1.5px solid var(--ink);border-radius:50%;flex:none}
+.replay .avatar.blue{background:var(--sky)}
+.replay .avatar.yellow{background:var(--sun)}
+.replay .bubble{display:block;text-align:left;font-weight:500;margin-top:4px;background:#f3f5f8;border:1px solid transparent;border-radius:4px 14px 14px;
+  padding:8px 12px;overflow-wrap:anywhere;word-break:keep-all;line-height:1.6}
+.replay .mine .bubble{background:#d6eeff;border-radius:14px 4px 14px 14px;margin-left:auto}
+.replay .bubble.focus,.replay .bubble:hover{background:#fff0ae;border-color:var(--ink);box-shadow:2px 2px var(--ink)}
+.replay .hint{text-align:center;padding:8px 0}
+
+@media(max-width:760px){
+  .replay-body{flex-direction:column}
+  .replay-body .canvas{min-height:62dvh}
+  .replay-chat{width:auto;border-left:0;border-top:1px solid var(--line);max-height:38dvh}
+  .replay .timeline{gap:2px;font-size:12px;padding-right:5px;width:94%}
+  .replay .timeline b{min-width:96px}
+}
