@@ -2,10 +2,12 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useCanvasStore, useWorkspaceCanvas } from './store.js'
 import { arrowFromPoints, pathData, strokeFromPoints } from './ops.js'
-import { COLORS, defaultsFor } from './schema.js'
+import { defaultsFor } from './schema.js'
+import { arrowHead, isWriting, textStyle } from './render.js'
 import { TOOL_BY_KEY } from './tools.js'
 import { handlesFor, resizeChanges } from './geometry.js'
 import CanvasToolbar from './CanvasToolbar.vue'
+import CanvasElement from './CanvasElement.vue'
 import './canvas.css'
 
 const BOARD = { width: 2000, height: 1200 }
@@ -67,33 +69,6 @@ const handles = computed(() => {
 
 // 글자 요소의 모양. 속성표의 값(색 이름, 글씨 크기, 정렬)을 CSS로 옮긴다.
 // 메모, 텍스트에 속성을 더하면 여기에도 한 줄 더한다.
-function textStyle(el) {
-  return {
-    color: COLORS[el.textColor],
-    fontSize: el.fontSize + 'px',
-    textAlign: el.textAlign,
-    background: el.fill && COLORS[el.fill],
-  }
-}
-
-function boxStyle(el) {
-  const size = el.type === 'memo' || el.type === 'text'
-    ? { width: el.width + 'px', minHeight: el.height + 'px' }
-    : { width: el.width + 'px', height: el.height + 'px' }
-  return { left: el.x + 'px', top: el.y + 'px', ...size, ...(isWriting(el) ? textStyle(el) : {}) }
-}
-
-// 화살표 머리: 마지막 점에서 선 방향 반대로 두 갈래를 긋는다.
-function arrowHead(points) {
-  if (points.length < 2) return ''
-  const [x0, y0] = points[0]
-  const [x1, y1] = points[points.length - 1]
-  const angle = Math.atan2(y1 - y0, x1 - x0)
-  const len = 16
-  const wing = a => `${x1 - len * Math.cos(a)} ${y1 - len * Math.sin(a)}`
-  return `M${wing(angle - 0.5)} L${x1} ${y1} L${wing(angle + 0.5)}`
-}
-
 function toBoard(e) {
   const r = board.value.getBoundingClientRect()
   return { x: e.clientX - r.left, y: e.clientY - r.top }
@@ -102,8 +77,6 @@ function toBoard(e) {
 function hitId(target) {
   return target?.closest?.('[data-id]')?.dataset.id ?? null
 }
-
-const isWriting = el => el.type === 'memo' || el.type === 'text'
 
 // --- 메모와 텍스트 편집 ---
 
@@ -329,33 +302,13 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
           <p v-if="!store.list.length && !editing" class="empty">메모나 펜으로 회의를 시작해 보세요.</p>
 
           <!-- 모든 요소를 order 순서대로 그린다. 나중에 만든 것이 위에 온다. -->
-          <div
+          <CanvasElement
             v-for="el in shown"
             v-show="editing?.id !== el.id"
             :key="el.id"
-            :data-id="el.id"
-            :class="['el', el.type, { selected: tool === 'select' && selectedId === el.id }]"
-            :style="boxStyle(el)"
-          >
-            <template v-if="isWriting(el)">{{ el.text }}</template>
-            <svg v-else :width="Math.max(el.width, 1)" :height="Math.max(el.height, 1)">
-              <rect v-if="el.type === 'rect'" class="shape" :style="{ fill: COLORS[el.fill] }" :width="el.width" :height="el.height" rx="10" />
-              <ellipse
-                v-else-if="el.type === 'ellipse'"
-                class="shape"
-                :style="{ fill: COLORS[el.fill] }"
-                :cx="el.width / 2"
-                :cy="el.height / 2"
-                :rx="el.width / 2"
-                :ry="el.height / 2"
-              />
-              <template v-else>
-                <path class="ink" :d="pathData(el.points)" />
-                <path v-if="el.type === 'arrow'" class="ink" :d="arrowHead(el.points)" />
-                <path class="hit" :d="pathData(el.points)" />
-              </template>
-            </svg>
-          </div>
+            :el="el"
+            :class="{ selected: tool === 'select' && selectedId === el.id }"
+          />
 
           <svg class="draft" :width="BOARD.width" :height="BOARD.height">
             <rect v-if="draftBox && draft.type === 'rect'" v-bind="draftBox" rx="10" />
