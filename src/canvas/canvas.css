@@ -104,6 +104,13 @@ textarea.editor.text{font-weight:800;background:rgb(255 255 255/.7)}
 /* 커서, 손잡이, 메뉴는 확대해도 늘 같은 크기로 보인다(FigJam과 같다). */
 .remote-cursor,.el-pop,.el-restore{transform-origin:0 0;scale:calc(1 / var(--z))}
 .handle{scale:calc(1 / var(--z))}
+/* F-025 화면 밖 참여자 방향 표시. 누르면 그 위치로 부드럽게 이동한다. */
+.canvas-page .edge-mate{position:absolute;z-index:3;gap:4px;padding:3px 9px 3px 6px;border:2px solid white;border-radius:999px;
+  background:var(--who);color:white;font-size:12px;font-weight:800;white-space:nowrap;box-shadow:0 2px 8px rgb(10 24 49/.25)}
+.canvas-page .edge-mate:hover{background:var(--who);transform:none;filter:brightness(1.08)}
+.edge-arrow{flex:none;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.canvas.gliding .board{transition:transform .35s ease}
+.canvas.gliding{transition:background-position .35s ease,background-size .35s ease}
 .locked .el{cursor:default}.locked .el.selected{cursor:pointer}
 .el-restore{position:absolute;z-index:4;width:20px;height:20px;margin:-13px 0 0 -7px;padding:0!important;border:1.5px solid var(--ink)!important;border-radius:50%!important;
   background:white!important;box-shadow:1px 1px var(--ink)}
