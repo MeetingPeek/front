@@ -1,12 +1,14 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { history } from './api.js'
+import { getMeetingEvents } from '../meeting/api.js'
 import { openChatSocket } from './socket.js'
 import ChatIcon from './ChatIcon.vue'
 
 const props = defineProps({
   title: { type: String, default: '공용 채팅' },
   roomId: { type: Number, required: true },
+  meetingId: { type: Number, default: null },
   token: { type: String, required: true },
   user: { type: Object, required: true },
   members: { type: Array, required: true },
@@ -29,11 +31,17 @@ let sendTimer
 let closing = false
 let syncVersion = 0
 let historyLoaded = false
+let lastMeetingSeq = 0
+let latestMeetingSeq = 0
+let syncingMeeting = false
+const pendingSequences = new Set()
 
+const isMeeting = computed(() => props.meetingId !== null)
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long' })
 const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const memberNames = computed(() => new Map(props.members.map(member => [member.userId, member.nickname])))
-const sorted = computed(() => [...messages.value.values()].sort((a, b) => a.payload.messageId - b.payload.messageId))
+const messageOrder = message => isMeeting.value ? message.seq : message.payload.messageId
+const sorted = computed(() => [...messages.value.values()].sort((a, b) => messageOrder(a) - messageOrder(b)))
 const days = computed(() => {
   const groups = []
   for (const message of sorted.value) {
@@ -52,10 +60,15 @@ function sender(id) {
 
 function merge(events) {
   for (const message of events) {
+    if (isMeeting.value && message.seq > lastMeetingSeq) {
+      pendingSequences.add(message.seq)
+      latestMeetingSeq = Math.max(latestMeetingSeq, message.seq)
+    }
     if (message.type !== 'CHAT') continue
-    messages.value.set(message.payload.messageId, message)
+    messages.value.set(messageOrder(message), message)
     if (matchesPending(message)) confirmSend()
   }
+  while (pendingSequences.delete(lastMeetingSeq + 1)) lastMeetingSeq++
 }
 
 function nearBottom() {
@@ -82,20 +95,38 @@ async function syncHistory() {
   loading.value = !messages.value.size
   historyError.value = ''
   try {
-    let before = null
-    do {
-      const page = await history(props.token, props.roomId, before)
-      if (closing || version !== syncVersion) return
-      merge(page.messages)
-      if (!latest) nextBefore.value = page.nextBefore
-      historyLoaded = true
-      before = page.nextBefore
-    } while (latest && before != null && before > latest)
+    if (isMeeting.value) {
+      syncingMeeting = true
+      let after = lastMeetingSeq
+      let hasMore
+      do {
+        const latest = latestMeetingSeq
+        const page = await getMeetingEvents(props.token, props.meetingId, after)
+        if (closing || version !== syncVersion) return
+        merge(page.items)
+        after = Math.max(page.nextAfter, lastMeetingSeq)
+        // A live event may expose a gap while the last HTTP page is in flight.
+        hasMore = page.hasMore || (pendingSequences.size > 0 && latestMeetingSeq > latest)
+      } while (hasMore)
+    } else {
+      let before = null
+      do {
+        const page = await history(props.token, props.roomId, before)
+        if (closing || version !== syncVersion) return
+        merge(page.messages)
+        if (!latest) nextBefore.value = page.nextBefore
+        historyLoaded = true
+        before = page.nextBefore
+      } while (latest && before != null && before > latest)
+    }
     if (follow) void jumpToLatest()
   } catch (error) {
     if (!closing && version === syncVersion) handleHistoryError(error)
   } finally {
-    if (version === syncVersion) loading.value = false
+    if (version === syncVersion) {
+      loading.value = false
+      syncingMeeting = false
+    }
   }
 }
 
@@ -125,8 +156,8 @@ function stopSending(message) {
   sendError.value = message
 }
 
-function matchesPending(event) {
-  return pending && event.who === props.user.userId && pending.clientMessageId === event.payload.clientMessageId
+function matchesPending(event, clientMessageId = event.payload.clientMessageId) {
+  return pending && event.who === props.user.userId && pending.clientMessageId === clientMessageId
 }
 
 function confirmSend() {
@@ -135,14 +166,16 @@ function confirmSend() {
   stopSending('')
 }
 
-function receive(event, acknowledgement = false) {
-  if (closing || event.type !== 'CHAT') return
-  const confirmed = matchesPending(event)
+function receive(event, acknowledgement = false, clientMessageId) {
+  if (closing || (!isMeeting.value && event.type !== 'CHAT')) return
+  const confirmed = event.type === 'CHAT' && matchesPending(event, clientMessageId)
   if (acknowledgement && !confirmed) return
-  const isNew = !messages.value.has(event.payload.messageId)
+  const isNew = event.type === 'CHAT' && !messages.value.has(messageOrder(event))
   const follow = nearBottom() || confirmed
   merge([event])
-  if (follow) void jumpToLatest()
+  if (confirmed && pending) confirmSend()
+  if (pendingSequences.size && !syncingMeeting) void syncHistory()
+  if (event.type === 'CHAT' && follow) void jumpToLatest()
   else if (isNew) showLatest.value = true
 }
 
@@ -176,6 +209,7 @@ onMounted(() => {
   socket = openChatSocket({
     token: props.token,
     roomId: props.roomId,
+    meetingId: props.meetingId,
     onConnect() {
       if (closing) return
       connected.value = true
@@ -190,7 +224,10 @@ onMounted(() => {
     onError(error) {
       if (closing) return
       if (error.code === 'CHAT_UNAUTHORIZED') emit('expired')
-      else if (error.code === 'CHAT_ACCESS_DENIED') emit('room-unavailable')
+      else if (['CHAT_ACCESS_DENIED', 'FORBIDDEN', 'NOT_FOUND'].includes(error.code)) {
+        stopSending('채팅에 접근할 수 없어요.')
+        emit('room-unavailable')
+      }
       else stopSending(error.message)
     },
     onRoomEvent(event) {
