@@ -102,6 +102,41 @@ test('생성 확인 전의 수정은 기다렸다가 서버 ID로 보내고, 반
   assert.deepEqual(Object.keys(view().elements), ['100'])
 })
 
+test('본문 수정과 삭제는 본 버전을 보내고, 충돌하면 서버 상태로 돌아간다', async () => {
+  const { server, sent, outbox, sync, view } = setup()
+  await sync.start()
+  outbox.setConnected(true)
+  outbox.push(memo('tmp-a'))
+  outbox.push({ kind: 'update', id: 'tmp-a', changes: { text: '내 수정' }, baseVersion: 0 })
+  assert.equal(outbox.hasPendingUpdate('tmp-a'), true)
+  assert.equal(sent.length, 1)
+
+  const created = server.accept(sent[0])
+  outbox.ack(created)
+  await sync.receive(created.event)
+  outbox.settle(sync.lastSeq)
+  assert.equal(sent[1].baseVersion, 0)
+  assert.equal(outbox.hasPendingUpdate('100'), true)
+  outbox.setConnected(false)
+  outbox.setConnected(true)
+  assert.deepEqual(sent[2], sent[1], '재연결해도 최초 버전을 다시 보낸다')
+
+  await sync.receive(server.other({
+    type: 'ELEMENT_UPDATE', who: 8, el: 100, payload: { data: { text: '다른 사람 수정' }, version: 1 },
+  }))
+  const error = { code: 'ERR_ELEMENT_VERSION_CONFLICT' }
+  const result = outbox.ack({ clientOperationId: sent[1].clientOperationId, error })
+  assert.equal(result.dropped[0].op.changes.text, '내 수정')
+  assert.equal(outbox.hasPendingUpdate('100'), false)
+  assert.equal(view().elements['100'].text, '다른 사람 수정')
+
+  outbox.push({ kind: 'delete', id: '100', baseVersion: view().elements['100'].version })
+  assert.equal(sent[3].baseVersion, 1)
+  assert.equal(view().elements['100'], undefined)
+  outbox.ack({ clientOperationId: sent[3].clientOperationId, error })
+  assert.equal(view().elements['100'].text, '다른 사람 수정')
+})
+
 test('다른 사람이 지운 요소를 고치면 실패 응답으로 내 편집을 빼서 화면이 서버 상태로 돌아간다', async () => {
   const { store, server, sent, outbox, sync, view } = setup()
   await sync.start()
