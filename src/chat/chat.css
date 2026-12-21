@@ -388,3 +388,9 @@ body:has(.chat-app) { margin: 0; }
 }
 @keyframes chat-toast { 0% { opacity: 0; translate: -50% 10px } 8%, 85% { opacity: 1; translate: -50% 0 } 100% { opacity: 0 } }
 @media (prefers-reduced-motion: reduce) { .chat-toast { animation: none; } }
+
+/* 회의 채팅: 메시지를 누르면 당시 보드 (F-015) */
+.chat-app .message-replay { display: block; font: inherit; color: inherit; text-align: left; border: 1px solid transparent; cursor: pointer; }
+.chat-app .message-replay:hover { border-color: var(--chat-ink); }
+.message-focus .message-bubble { background: #fff0ae; border-color: var(--chat-ink); box-shadow: 2px 2px var(--chat-ink); }
+.conversation-panel .replay-hint { margin: 0 16px 6px; color: var(--chat-muted); font-size: 12px; text-align: center; }
