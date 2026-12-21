@@ -8,6 +8,7 @@ import { defaultsFor } from './schema.js'
 import { arrowHead, isWriting, textStyle } from './render.js'
 import { TOOL_BY_KEY } from './tools.js'
 import { handlesFor, resizeChanges } from './geometry.js'
+import { boxFrom, hitBox, toggle } from './selection.js'
 import CanvasToolbar from './CanvasToolbar.vue'
 import CanvasElement from './CanvasElement.vue'
 import ReplayTimeline from '../replay/ReplayTimeline.vue'
@@ -57,14 +58,17 @@ const timeOf = at => new Date(at).toLocaleTimeString('ko-KR', { hour: '2-digit',
 const stamp = computed(() => (replay?.current ? timeOf(replay.current.at) : '시작'))
 const focusId = computed(() => (replay?.current?.el != null ? String(replay.current.el) : null))
 const scroller = ref(null)
-const menu = ref(null) // 우클릭 메뉴 { x, y, id, kind: 'past' | 'live' | 'history' }
+const menu = ref(null) // 우클릭 메뉴 { x, y, ids, kind: 'past' | 'live' | 'history' }
 const tool = ref('select')
-const selectedId = ref(null)
+// 고른 요소들(여러 개 선택). 크기 손잡이는 하나만 골랐을 때만 나온다.
+const sel = ref([])
+const selectedId = computed(() => (sel.value.length === 1 ? sel.value[0] : null))
+const isSelected = id => sel.value.some(x => rid(x) === id)
 const board = ref(null)
 const editor = ref(null)
 
 // 조작 중에만 쓰는 로컬 표시 상태. 스토어에는 확정될 때 op 하나로만 들어간다.
-const drag = ref(null) // { id, startX, startY, dx, dy, moved }
+const drag = ref(null) // { id, ids, startX, startY, dx, dy, moved } 고른 것 여럿 중 하나를 잡으면 같이 움직인다
 const resize = ref(null) // { id, handle, startX, startY, changes }
 const draft = ref(null) // 사각형/원/화살표 { type, x0, y0, x1, y1 } | 펜 { type: 'stroke', points } | { type: 'erasing' }
 const editing = ref(null) // { id: string|null, type: 'memo'|'text', x, y, width, height, text }
@@ -87,7 +91,7 @@ function newId() {
 // 화면에 그릴 모습. 옮기거나 크기를 바꾸는 중이면 아직 확정 안 된 값을 덮어 보여 준다.
 function display(el) {
   const d = drag.value
-  if (d && rid(d.id) === el.id) return { ...el, x: el.x + d.dx, y: el.y + d.dy }
+  if (d && d.ids.some(x => rid(x) === el.id)) return { ...el, x: el.x + d.dx, y: el.y + d.dy }
   const r = resize.value
   if (r?.changes && rid(r.id) === el.id) return { ...el, ...r.changes }
   return el
@@ -175,16 +179,43 @@ function startPan(e) {
   window.addEventListener('pointercancel', up)
 }
 
+// 범위 선택: Shift + 빈 곳 드래그. 상자에 닿은 요소를 모두 고른다(이미 고른 것은 그대로). 과거 보드에서도 된다.
+const marquee = ref(null)
+function startMarquee(e) {
+  const p0 = toBoard(e)
+  const base = past.value ? [...replay.selectedIds] : sel.value.map(rid)
+  marquee.value = boxFrom(p0.x, p0.y, p0.x, p0.y)
+  const move = m => {
+    const p = toBoard(m)
+    marquee.value = boxFrom(p0.x, p0.y, p.x, p.y)
+    if (past.value) replay.select(hitBox(replay.board.list, marquee.value, base))
+    else sel.value = hitBox(list.value, marquee.value, base)
+  }
+  const up = () => {
+    marquee.value = null
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+  }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
+}
+
+const adding = e => e.ctrlKey || e.metaKey || e.shiftKey
+
 function onPointerDown(e) {
   if (e.button !== 0 || e.target.closest('textarea, button')) return
   e.preventDefault()
   menu.value = null
-  // 과거 보드: 요소를 고르기만 한다(가져오기 버튼과 우클릭 메뉴용). 빈 곳은 화면 이동.
+  // 과거 보드: 요소를 고르기만 한다(가져오기 버튼과 우클릭 메뉴용). 빈 곳은 화면 이동, Shift면 범위 선택.
   if (past.value) {
     const id = hitId(e.target)
-    replay.select(id)
-    if (!id) startPan(e)
-    return
+    if (id && adding(e)) return replay.select(toggle(replay.selectedIds, id))
+    if (id) return replay.select([id])
+    if (e.shiftKey) return startMarquee(e)
+    replay.select([])
+    return startPan(e)
   }
   commitEdit()
 
@@ -199,9 +230,19 @@ function onPointerDown(e) {
         resize.value = { id: rid(selectedId.value), handle, startX: e.clientX, startY: e.clientY, changes: null }
         break
       }
-      selectedId.value = id
-      if (el) drag.value = { id, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0, moved: false }
-      else return startPan(e)
+      if (el && adding(e)) {
+        sel.value = toggle(sel.value.map(rid), id)
+        return
+      }
+      if (!el) {
+        if (e.shiftKey) return startMarquee(e)
+        sel.value = []
+        return startPan(e)
+      }
+      // 여럿 고른 것 중 하나를 잡으면 같이 옮기고, 아니면 그것만 고른다.
+      const group = isSelected(id) && sel.value.length > 1 ? sel.value.map(rid) : [id]
+      if (group.length === 1) sel.value = [id]
+      drag.value = { id, ids: group, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0, moved: false }
       break
     }
     case 'memo':
@@ -273,13 +314,18 @@ function onPointerUp() {
 
   const d = drag.value
   drag.value = null
-  if (d?.moved && els.value[rid(d.id)]) {
-    const el = els.value[rid(d.id)]
-    commit({
-      kind: 'update',
-      id: rid(d.id),
-      changes: { x: Math.max(0, Math.round(el.x + d.dx)), y: Math.max(0, Math.round(el.y + d.dy)) },
-    })
+  // 여럿 고른 채 하나를 누르기만 했으면 그것만 고른다(프로토타입과 같다).
+  if (d && !d.moved && d.ids.length > 1) sel.value = [d.id]
+  if (d?.moved) {
+    for (const id of d.ids) {
+      const el = els.value[rid(id)]
+      if (!el) continue
+      commit({
+        kind: 'update',
+        id: rid(id),
+        changes: { x: Math.max(0, Math.round(el.x + d.dx)), y: Math.max(0, Math.round(el.y + d.dy)) },
+      })
+    }
   }
 
   const f = draft.value
@@ -310,7 +356,7 @@ function roundBox({ x, y, width, height }) {
 function erase(id) {
   id = rid(id)
   if (!id || !els.value[id]) return
-  if (rid(selectedId.value) === id) selectedId.value = null
+  sel.value = sel.value.filter(x => rid(x) !== id)
   commit({ kind: 'delete', id })
 }
 
@@ -327,18 +373,28 @@ function onKeydown(e) {
     menu.value = null
     return
   }
-  if (e.target.closest?.('textarea, input') || e.ctrlKey || e.metaKey || e.altKey) return
-  // 과거 보드는 읽기 전용이라 Esc(선택 해제)만 받는다.
-  if (past.value) {
-    if (e.key === 'Escape') replay.select(null)
+  if (e.target.closest?.('textarea, input')) return
+  // Ctrl+A: 보드의 요소를 모두 고른다. 과거 보드에서도 된다.
+  if (e.key.toLowerCase() === 'a' && (e.ctrlKey || e.metaKey) && !e.altKey) {
+    e.preventDefault()
+    if (past.value) return replay.select(replay.board.list.map(el => el.id))
+    commitEdit()
+    tool.value = 'select'
+    sel.value = list.value.map(el => el.id)
     return
   }
-  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId.value) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  // 과거 보드는 읽기 전용이라 Esc(선택 해제)만 받는다.
+  if (past.value) {
+    if (e.key === 'Escape') replay.select([])
+    return
+  }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && sel.value.length) {
     e.preventDefault()
-    return erase(selectedId.value)
+    return sel.value.map(rid).forEach(erase)
   }
   if (e.key === 'Escape') {
-    selectedId.value = null
+    sel.value = []
     return
   }
   const next = TOOL_BY_KEY[e.key.toLowerCase()]
@@ -351,20 +407,20 @@ watch(past, on => {
   if (!on) return
   commitEdit()
   onPointerUp()
-  selectedId.value = null
+  sel.value = []
 })
 
 // 과거 보드에서 고른 요소를 현재 보드에 새 요소로 만들고 현재로 돌아온다(F-018, 프로토타입 restoreEls).
 // 새 생성 이벤트로 기록되고 과거 기록은 그대로다. 같은 요소가 아직 보드에 있으면 조금 비켜 놓는다.
 function restore() {
-  const el = replay?.selected
-  if (!el) return
-  const element = restoredElement(el, { newId, exists: Boolean(els.value[el.id]) })
+  const picked = replay?.selected ?? []
+  if (!picked.length) return
+  const created = picked.map(el => restoredElement(el, { newId, exists: Boolean(els.value[el.id]) }))
   menu.value = null
   replay.goLive()
-  commit({ kind: 'create', element })
+  for (const element of created) commit({ kind: 'create', element })
   tool.value = 'select'
-  selectedId.value = element.id
+  sel.value = created.map(el => el.id)
 }
 
 // 우클릭 메뉴(프로토타입과 같다): 과거 보드는 "현재로 가져오기", 실시간 보드는 "변경 이력 보기"와 "삭제".
@@ -373,21 +429,24 @@ function onContextMenu(e) {
   if (!id || !replay) return
   e.preventDefault()
   const p = toBoard(e)
+  // 고른 것 밖을 누르면 그것만 고른다. 고른 것 안이면 고른 것 모두에 적용한다.
   if (past.value) {
-    replay.select(id)
-    if (!replay.selected) return
-    menu.value = { x: p.x, y: p.y, id, kind: 'past' }
+    if (!replay.selectedIds.includes(id)) replay.select([id])
+    if (!replay.selected.length) return
+    menu.value = { x: p.x, y: p.y, ids: [...replay.selectedIds], kind: 'past' }
   } else {
     if (!els.value[id]) return
     commitEdit()
     tool.value = 'select'
-    selectedId.value = id
-    menu.value = { x: p.x, y: p.y, id, kind: 'live' }
+    if (!isSelected(id)) sel.value = [id]
+    menu.value = { x: p.x, y: p.y, ids: sel.value.map(rid), kind: 'live' }
   }
 }
 
 // 변경 이력: 이 요소를 바꾼 이벤트를 시간순으로. 누르면 그때 보드와 채팅으로 간다.
-const history = computed(() => (menu.value?.kind === 'history' ? historyOf(replay.events, menu.value.id) : []))
+const history = computed(() => (menu.value?.kind === 'history' ? historyOf(replay.events, menu.value.ids[0]) : []))
+// 여러 개면 메뉴 글자 앞에 "3개 "
+const menuCount = computed(() => (menu.value?.ids.length > 1 ? `${menu.value.ids.length}개 ` : ''))
 function showHistory() {
   menu.value = { ...menu.value, kind: 'history' }
 }
@@ -396,14 +455,14 @@ function seekHistory(seq) {
   replay.open(seq)
 }
 function deleteFromMenu() {
-  const { id } = menu.value
+  const { ids } = menu.value
   menu.value = null
-  erase(id)
+  ids.forEach(erase)
 }
 
-// 고른 과거 요소 오른쪽 위의 작은 "현재로 가져오기" 버튼 자리
+// 과거 요소를 하나 고르면 오른쪽 위에 작은 "현재로 가져오기" 버튼 (여럿이면 우클릭 메뉴로)
 const restoreSpot = computed(() => {
-  const el = past.value ? replay.selected : null
+  const el = past.value && replay.selected.length === 1 ? replay.selected[0] : null
   return el ? { left: el.x + (el.width ?? 0) + 'px', top: el.y + 'px' } : null
 })
 
@@ -416,6 +475,9 @@ onBeforeUnmount(() => {
 // 프로토타입 keysHelp와 같은 형식. 도구 단축키는 도구 버튼에 올리면 보인다.
 const KEYS_HELP = [
   ['클릭', '선택'],
+  ['Ctrl / Shift + 클릭', '여러 개 선택'],
+  ['Shift + 드래그', '범위 선택'],
+  ['Ctrl + A', '전체 선택'],
   ['드래그', '선택한 것 옮기기'],
   ['모서리 드래그', '크기 바꾸기'],
   ['더블클릭', '내용 수정'],
@@ -475,8 +537,8 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
             :key="(past ? 'past:' : '') + el.id"
             :el="el"
             :class="past
-              ? { focus: focusId === el.id, selected: replay.selectedId === el.id }
-              : { selected: tool === 'select' && rid(selectedId) === el.id }"
+              ? { focus: focusId === el.id, selected: replay.selectedIds.includes(el.id) }
+              : { selected: tool === 'select' && isSelected(el.id) }"
           />
 
           <!-- 고른 과거 요소의 작은 "현재로 가져오기" 버튼 (프로토타입 el-history) -->
@@ -489,16 +551,16 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
           <div v-if="menu" class="el-pop" role="menu" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @pointerdown.stop @contextmenu.prevent>
             <button v-if="menu.kind === 'past'" type="button" role="menuitem" @click="restore">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg>
-              현재로 가져오기
+              {{ menuCount }}현재로 가져오기
             </button>
             <template v-else-if="menu.kind === 'live'">
-              <button type="button" role="menuitem" @click="showHistory">
+              <button v-if="menu.ids.length === 1" type="button" role="menuitem" @click="showHistory">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9z" /></svg>
                 변경 이력 보기
               </button>
               <button type="button" role="menuitem" class="danger" @click="deleteFromMenu">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
-                삭제
+                {{ menuCount }}삭제
               </button>
             </template>
             <template v-else>
@@ -510,6 +572,8 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
               <small>누르면 그때의 보드와 채팅으로 이동해요</small>
             </template>
           </div>
+
+          <div v-if="marquee" class="marquee" :style="{ left: marquee.x + 'px', top: marquee.y + 'px', width: marquee.width + 'px', height: marquee.height + 'px' }" />
 
           <svg v-if="!past" class="draft" :width="BOARD.width" :height="BOARD.height">
             <rect v-if="draftBox && draft.type === 'rect'" v-bind="draftBox" rx="10" />
