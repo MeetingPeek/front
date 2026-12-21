@@ -42,6 +42,13 @@ const isMeeting = computed(() => props.meetingId !== null)
 const replay = props.meetingId === null ? null : useMeetingReplay(props.meetingId)
 const highlighted = computed(() => replay?.highlightSeq ?? null)
 const openAt = message => replay?.open(message.seq)
+// 과거 시점을 보는 중이면 그 뒤에 오간 메시지는 확실히 흐리게 하고, 첫 메시지 앞에 구분선을 둔다.
+const isAfter = message => Boolean(replay?.active) && message.seq > replay.past
+const firstAfter = computed(() => (replay?.active ? sorted.value.find(isAfter)?.seq ?? null : null))
+const pastTime = computed(() => {
+  const at = replay?.current?.at
+  return at ? timeFormat.format(new Date(at)) : '시작'
+})
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long' })
 const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const memberNames = computed(() => new Map(props.members.map(member => [member.userId, member.nickname])))
@@ -64,6 +71,8 @@ function sender(id) {
 }
 
 function merge(events) {
+  // 회의 이벤트(채팅과 캔버스 변경 모두)는 복기 타임라인에도 이어 붙인다.
+  if (replay) replay.ingest(events)
   for (const message of events) {
     if (isMeeting.value && message.seq > lastMeetingSeq) {
       pendingSequences.add(message.seq)
@@ -280,8 +289,10 @@ onBeforeUnmount(() => {
 
       <section v-for="day in days" :key="day.date" :aria-label="day.date">
         <div class="conversation-date">{{ day.date === dateFormat.format(new Date()) ? '오늘' : day.date }}</div>
-        <div v-for="message in day.messages" :key="message.payload.messageId" class="conversation-message"
-          :class="{ 'message-mine': message.who === user.userId, 'message-focus': highlighted === message.seq }"
+        <template v-for="message in day.messages" :key="message.payload.messageId">
+        <div v-if="firstAfter === message.seq" class="replay-divider" role="separator">{{ pastTime }} 이후 대화</div>
+        <div class="conversation-message"
+          :class="{ 'message-mine': message.who === user.userId, 'message-focus': highlighted === message.seq, 'message-after': isAfter(message) }"
           :data-seq="isMeeting ? message.seq : null">
           <span v-if="message.who !== user.userId" class="chat-avatar" aria-hidden="true">{{ sender(message.who).slice(-2) }}</span>
           <div class="message-content">
@@ -297,11 +308,12 @@ onBeforeUnmount(() => {
             <p v-else class="message-bubble">{{ message.payload.content }}</p>
           </div>
         </div>
+        </template>
       </section>
     </div>
 
     <button v-if="showLatest" type="button" class="chat-outline latest-message" @click="jumpToLatest">최신 메시지 보기</button>
-    <p v-if="replay && !replay.active && messages.size" class="replay-hint">메시지를 누르면 당시 보드를 볼 수 있어요</p>
+    <p v-if="replay" class="replay-hint">메시지를 누르면 당시 보드가 열려요</p>
     <p v-if="sendError" class="send-error" role="alert">{{ sendError }}</p>
     <form class="conversation-composer" @submit.prevent="send">
       <textarea v-model="draft" rows="1" maxlength="4000" placeholder="메시지 입력..." aria-label="메시지"

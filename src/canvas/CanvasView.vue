@@ -10,8 +10,10 @@ import { TOOL_BY_KEY } from './tools.js'
 import { handlesFor, resizeChanges } from './geometry.js'
 import CanvasToolbar from './CanvasToolbar.vue'
 import CanvasElement from './CanvasElement.vue'
-import { restoredElement } from '../replay/meetingReplay.js'
+import ReplayTimeline from '../replay/ReplayTimeline.vue'
+import { describer, historyOf, restoredElement, useMeetingReplay } from '../replay/meetingReplay.js'
 import './canvas.css'
+import '../replay/replay.css'
 
 const BOARD = { width: 2000, height: 1200 }
 // 기본 크기. 메모는 프로토타입 카드 비율을 따릅니다.
@@ -26,8 +28,8 @@ const props = defineProps({
   userId: { type: Number, default: null },
   // 회의 캔버스면 서버와 실시간으로 맞춘다(live.js). 없으면 이 브라우저 안에서만 편집한다.
   meetingId: { type: Number, default: null },
-  // 복기 화면이 위에 떠 있는 동안. 보드는 뒤에서 실시간으로 계속 맞추지만 단축키로 편집되지 않게 막는다.
-  paused: { type: Boolean, default: false },
+  // 회의 멤버. 복기 타임라인과 변경 이력에 이름을 붙인다.
+  members: { type: Array, default: () => [] },
 })
 const auth = useAuthStore()
 const live = props.meetingId == null ? null : useLiveCanvas({
@@ -46,6 +48,16 @@ const list = computed(() => (live ? live.view.value.list : store.list))
 const commit = (op, opId) => (live ? live.commit(op, opId) : store.apply(op))
 // 새로 만든 요소가 서버 ID를 받으면 임시 ID를 서버 ID로 바꿔 읽는다.
 const rid = id => (live && id != null ? live.resolveId(id) : id)
+// 회의면 보드 아래에 복기 타임라인이 늘 있다(prototype-site와 같다). 과거 시점이면 같은 캔버스가 읽기 전용 보드가 된다.
+const replay = props.meetingId == null ? null : useMeetingReplay(props.meetingId)
+const past = computed(() => Boolean(replay?.active))
+const nameOf = who => props.members.find(m => m.userId === who)?.nickname ?? '참여자'
+const words = computed(() => describer(replay?.events ?? [], nameOf))
+const timeOf = at => new Date(at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
+const stamp = computed(() => (replay?.current ? timeOf(replay.current.at) : '시작'))
+const focusId = computed(() => (replay?.current?.el != null ? String(replay.current.el) : null))
+const scroller = ref(null)
+const menu = ref(null) // 우클릭 메뉴 { x, y, id, kind: 'past' | 'live' | 'history' }
 const tool = ref('select')
 const selectedId = ref(null)
 const board = ref(null)
@@ -81,12 +93,12 @@ function display(el) {
   return el
 }
 
-const shown = computed(() => list.value.map(display))
+const shown = computed(() => (past.value ? replay.board.list : list.value.map(display)))
 
 // 선택 도구로 고른 요소에만 크기 조절 손잡이를 보여 준다.
 const handles = computed(() => {
   const el = els.value[rid(selectedId.value)]
-  if (tool.value !== 'select' || editing.value || !el) return []
+  if (past.value || tool.value !== 'select' || editing.value || !el) return []
   return handlesFor(display(el))
 })
 
@@ -142,9 +154,38 @@ function onEditorKeydown(e) {
 
 // --- 포인터 ---
 
+// 빈 곳을 끌면 화면을 옮긴다(프로토타입 단축키 도움말 "빈 곳 드래그, 휠: 화면 이동"). 휠은 스크롤이 그대로 맡는다.
+const pan = ref(null)
+function startPan(e) {
+  const box = scroller.value
+  if (!box) return
+  pan.value = { x: e.clientX, y: e.clientY, left: box.scrollLeft, top: box.scrollTop }
+  const move = m => {
+    box.scrollLeft = pan.value.left - (m.clientX - pan.value.x)
+    box.scrollTop = pan.value.top - (m.clientY - pan.value.y)
+  }
+  const up = () => {
+    pan.value = null
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+  }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
+}
+
 function onPointerDown(e) {
-  if (e.button !== 0 || e.target.closest('textarea')) return
+  if (e.button !== 0 || e.target.closest('textarea, button')) return
   e.preventDefault()
+  menu.value = null
+  // 과거 보드: 요소를 고르기만 한다(가져오기 버튼과 우클릭 메뉴용). 빈 곳은 화면 이동.
+  if (past.value) {
+    const id = hitId(e.target)
+    replay.select(id)
+    if (!id) startPan(e)
+    return
+  }
   commitEdit()
 
   const p = toBoard(e)
@@ -160,6 +201,7 @@ function onPointerDown(e) {
       }
       selectedId.value = id
       if (el) drag.value = { id, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0, moved: false }
+      else return startPan(e)
       break
     }
     case 'memo':
@@ -273,7 +315,7 @@ function erase(id) {
 }
 
 function onDoubleClick(e) {
-  if (tool.value !== 'select') return
+  if (past.value || tool.value !== 'select') return
   const el = els.value[hitId(e.target)]
   if (el && isWriting(el)) editExisting(el)
 }
@@ -281,8 +323,16 @@ function onDoubleClick(e) {
 // --- 단축키 ---
 
 function onKeydown(e) {
-  if (props.paused) return
+  if (e.key === 'Escape' && menu.value) {
+    menu.value = null
+    return
+  }
   if (e.target.closest?.('textarea, input') || e.ctrlKey || e.metaKey || e.altKey) return
+  // 과거 보드는 읽기 전용이라 Esc(선택 해제)만 받는다.
+  if (past.value) {
+    if (e.key === 'Escape') replay.select(null)
+    return
+  }
   if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId.value) {
     e.preventDefault()
     return erase(selectedId.value)
@@ -295,24 +345,67 @@ function onKeydown(e) {
   if (next) tool.value = next
 }
 
-// 복기로 들어가면 쓰던 메모는 저장하고, 끌던 것과 선택은 내려놓는다.
-watch(() => props.paused, paused => {
-  if (!paused) return
+// 과거 시점으로 가면 쓰던 메모는 저장하고, 끌던 것과 선택은 내려놓는다.
+watch(past, on => {
+  menu.value = null
+  if (!on) return
   commitEdit()
   onPointerUp()
   selectedId.value = null
 })
 
-// 복기에서 고른 과거 요소를 현재 보드에 새 요소로 만든다(F-018). 새 생성 이벤트로 기록되고 과거 기록은 그대로다.
-// 같은 요소가 아직 보드에 있으면 겹치지 않게 restoredElement가 조금 비켜 놓는다.
-function restore(el) {
+// 과거 보드에서 고른 요소를 현재 보드에 새 요소로 만들고 현재로 돌아온다(F-018, 프로토타입 restoreEls).
+// 새 생성 이벤트로 기록되고 과거 기록은 그대로다. 같은 요소가 아직 보드에 있으면 조금 비켜 놓는다.
+function restore() {
+  const el = replay?.selected
+  if (!el) return
   const element = restoredElement(el, { newId, exists: Boolean(els.value[el.id]) })
+  menu.value = null
+  replay.goLive()
   commit({ kind: 'create', element })
   tool.value = 'select'
   selectedId.value = element.id
-  return element.id
 }
-defineExpose({ restore })
+
+// 우클릭 메뉴(프로토타입과 같다): 과거 보드는 "현재로 가져오기", 실시간 보드는 "변경 이력 보기"와 "삭제".
+function onContextMenu(e) {
+  const id = hitId(e.target)
+  if (!id || !replay) return
+  e.preventDefault()
+  const p = toBoard(e)
+  if (past.value) {
+    replay.select(id)
+    if (!replay.selected) return
+    menu.value = { x: p.x, y: p.y, id, kind: 'past' }
+  } else {
+    if (!els.value[id]) return
+    commitEdit()
+    tool.value = 'select'
+    selectedId.value = id
+    menu.value = { x: p.x, y: p.y, id, kind: 'live' }
+  }
+}
+
+// 변경 이력: 이 요소를 바꾼 이벤트를 시간순으로. 누르면 그때 보드와 채팅으로 간다.
+const history = computed(() => (menu.value?.kind === 'history' ? historyOf(replay.events, menu.value.id) : []))
+function showHistory() {
+  menu.value = { ...menu.value, kind: 'history' }
+}
+function seekHistory(seq) {
+  menu.value = null
+  replay.open(seq)
+}
+function deleteFromMenu() {
+  const { id } = menu.value
+  menu.value = null
+  erase(id)
+}
+
+// 고른 과거 요소 오른쪽 위의 작은 "현재로 가져오기" 버튼 자리
+const restoreSpot = computed(() => {
+  const el = past.value ? replay.selected : null
+  return el ? { left: el.x + (el.width ?? 0) + 'px', top: el.y + 'px' } : null
+})
 
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => {
@@ -326,16 +419,18 @@ const KEYS_HELP = [
   ['드래그', '선택한 것 옮기기'],
   ['모서리 드래그', '크기 바꾸기'],
   ['더블클릭', '내용 수정'],
+  ['우클릭', '이력, 삭제'],
   ['Delete', '선택 삭제'],
   ['Esc', '선택 해제'],
   ['Shift + Enter', '메모 줄바꿈'],
+  ['빈 곳 드래그, 휠', '화면 이동'],
 ]
 // '+', '/', ','는 키가 아니라 이음 기호로 그린다.
 const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.test(w) }))
 </script>
 
 <template>
-  <div class="canvas-page">
+  <div class="canvas-page" :class="{ replay: replay }">
     <div class="canvas dots">
       <div class="keys">
         <button type="button" aria-label="단축키 도움말" aria-describedby="keys-list">?</button>
@@ -346,8 +441,13 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
           </template>
         </dl>
       </div>
-      <CanvasToolbar v-model="tool" />
-      <span class="count">
+      <!-- 과거 시점이면 도구 막대 자리에 "14:23 · 읽기 전용 / 현재로 돌아가기" (프로토타입 paint()) -->
+      <div v-if="past" class="tools history-bar" role="status">
+        <b>{{ stamp }} · 읽기 전용</b>
+        <button type="button" class="primary" @click="replay.goLive()">현재로 돌아가기</button>
+      </div>
+      <CanvasToolbar v-else v-model="tool" />
+      <span v-if="!past" class="count">
         <b v-if="live && live.status.value !== 'live'" class="live-state" role="status">
           {{ live.status.value === 'connecting' ? '연결하는 중' : live.status.value === 'offline' ? '연결 끊김, 다시 연결하는 중' : '연결 종료' }}
         </b>
@@ -355,28 +455,63 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
       </span>
       <p v-if="live?.notice.value" class="live-notice" role="alert">{{ live.notice.value }}</p>
 
-      <div class="scroller">
+      <div ref="scroller" class="scroller" :class="{ panning: pan }">
         <div
           ref="board"
           class="board"
-          :class="`tool-${tool}`"
+          :class="past ? 'locked' : `tool-${tool}`"
           :style="{ width: BOARD.width + 'px', height: BOARD.height + 'px' }"
           @pointerdown="onPointerDown"
           @pointermove="onBoardPointerMove"
           @dblclick="onDoubleClick"
+          @contextmenu="onContextMenu"
         >
-          <p v-if="!list.length && !editing" class="empty">메모나 펜으로 회의를 시작해 보세요.</p>
+          <p v-if="!past && !list.length && !editing" class="empty">메모나 펜으로 회의를 시작해 보세요.</p>
 
           <!-- 모든 요소를 order 순서대로 그린다. 나중에 만든 것이 위에 온다. -->
           <CanvasElement
             v-for="el in shown"
-            v-show="rid(editing?.id) !== el.id"
-            :key="el.id"
+            v-show="past || rid(editing?.id) !== el.id"
+            :key="(past ? 'past:' : '') + el.id"
             :el="el"
-            :class="{ selected: tool === 'select' && rid(selectedId) === el.id }"
+            :class="past
+              ? { focus: focusId === el.id, selected: replay.selectedId === el.id }
+              : { selected: tool === 'select' && rid(selectedId) === el.id }"
           />
 
-          <svg class="draft" :width="BOARD.width" :height="BOARD.height">
+          <!-- 고른 과거 요소의 작은 "현재로 가져오기" 버튼 (프로토타입 el-history) -->
+          <button v-if="restoreSpot" type="button" class="el-restore" :style="restoreSpot"
+            aria-label="현재로 가져오기" title="현재로 가져오기" @click="restore">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg>
+          </button>
+
+          <!-- 우클릭 메뉴와 변경 이력 (프로토타입 el-pop) -->
+          <div v-if="menu" class="el-pop" role="menu" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @pointerdown.stop @contextmenu.prevent>
+            <button v-if="menu.kind === 'past'" type="button" role="menuitem" @click="restore">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg>
+              현재로 가져오기
+            </button>
+            <template v-else-if="menu.kind === 'live'">
+              <button type="button" role="menuitem" @click="showHistory">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9z" /></svg>
+                변경 이력 보기
+              </button>
+              <button type="button" role="menuitem" class="danger" @click="deleteFromMenu">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
+                삭제
+              </button>
+            </template>
+            <template v-else>
+              <b>변경 이력</b>
+              <button v-for="e in history" :key="e.seq" type="button" role="menuitem" @click="seekHistory(e.seq)">
+                <time>{{ timeOf(e.at) }}</time><span class="who">{{ nameOf(e.who) }}</span><span class="grow">{{ words.kind(e) }}</span>
+              </button>
+              <p v-if="!history.length">아직 기록이 없어요</p>
+              <small>누르면 그때의 보드와 채팅으로 이동해요</small>
+            </template>
+          </div>
+
+          <svg v-if="!past" class="draft" :width="BOARD.width" :height="BOARD.height">
             <rect v-if="draftBox && draft.type === 'rect'" v-bind="draftBox" rx="10" />
             <ellipse
               v-else-if="draftBox && draft.type === 'ellipse'"
@@ -395,7 +530,7 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
           </svg>
 
           <div
-            v-for="c in live?.cursors.value"
+            v-for="c in (past ? [] : live?.cursors.value)"
             :key="c.who"
             class="remote-cursor"
             :style="{ left: c.x + 'px', top: c.y + 'px', '--who': c.color }"
@@ -414,7 +549,7 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
           />
 
           <textarea
-            v-if="editing"
+            v-if="editing && !past"
             ref="editor"
             v-model="editing.text"
             :class="['el', 'editor', editing.type]"
@@ -425,6 +560,22 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
           />
         </div>
       </div>
+
+      <!-- 복기 타임라인: 회의 보드 아래에 늘 있다. 끝이면 "N/N · 현재" -->
+      <p v-if="replay?.error" class="replay-error timeline-error" role="alert">
+        {{ replay.errorMessage }}
+        <button v-if="![401, 403, 404].includes(replay.error.status)" type="button" @click="replay.load()">다시 불러오기</button>
+      </p>
+      <ReplayTimeline
+        v-else-if="replay"
+        :events="replay.events"
+        :pos="replay.pos"
+        :unit="replay.unit"
+        :describe="words.describe"
+        @update:pos="replay.seek"
+        @update:unit="value => (replay.unit = value)"
+      />
+      <p v-if="past && replay.board.error" class="replay-error" role="alert">회의 기록이 맞지 않아요. 다시 불러와 주세요.</p>
     </div>
   </div>
 </template>
