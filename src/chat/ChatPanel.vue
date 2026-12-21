@@ -15,7 +15,7 @@ const props = defineProps({
   user: { type: Object, required: true },
   members: { type: Array, required: true },
 })
-const emit = defineEmits(['expired', 'room-event', 'room-unavailable'])
+const emit = defineEmits(['expired', 'room-event', 'room-unavailable', 'latest'])
 const messages = ref(new Map())
 const draft = ref('')
 const log = ref(null)
@@ -55,6 +55,11 @@ const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '
 const memberNames = computed(() => new Map(props.members.map(member => [member.userId, member.nickname])))
 const messageOrder = message => isMeeting.value ? message.seq : message.payload.messageId
 const sorted = computed(() => [...messages.value.values()].sort((a, b) => messageOrder(a) - messageOrder(b)))
+// 회의가 아닌 채팅에서 가장 최근 메시지를 알린다. 1:1 채팅 화면이 읽음 처리와 사이드바 순서에 쓴다.
+watch(() => (isMeeting.value ? null : sorted.value.at(-1)), last => {
+  if (!last) return
+  emit('latest', { messageId: last.payload.messageId, content: last.payload.content, senderUserId: last.who, at: last.at })
+})
 const days = computed(() => {
   const groups = []
   for (const message of sorted.value) {
@@ -306,9 +311,9 @@ onBeforeUnmount(() => {
       <section v-for="day in days" :key="day.date" :aria-label="day.date">
         <div class="conversation-date">{{ day.date === dateFormat.format(new Date()) ? '오늘' : day.date }}</div>
         <template v-for="message in day.messages" :key="message.payload.messageId">
-        <div v-if="firstAfter === message.seq" class="replay-divider" role="separator">{{ pastTime }} 이후 대화</div>
+        <div v-if="firstAfter !== null && firstAfter === message.seq" class="replay-divider" role="separator">{{ pastTime }} 이후 대화</div>
         <div class="conversation-message"
-          :class="{ 'message-mine': message.who === user.userId, 'message-focus': highlighted === message.seq, 'message-after': isAfter(message) }"
+          :class="{ 'message-mine': message.who === user.userId, 'message-focus': highlighted !== null && highlighted === message.seq, 'message-after': isAfter(message) }"
           :data-seq="isMeeting ? message.seq : null">
           <span v-if="message.who !== user.userId" class="chat-avatar" aria-hidden="true">{{ sender(message.who).slice(-2) }}</span>
           <div class="message-content">
