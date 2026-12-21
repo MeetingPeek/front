@@ -1,6 +1,6 @@
 <script setup>
 // 친구 화면. 로그인 뒤 첫 화면입니다 (12.11 결정: 첫 화면은 친구 목록).
-// 위에서부터 받은 요청, 친구 검색, 친구 목록 순서이고 모양은 prototype-site의 list(true)와 같습니다.
+// 위에서부터 받은 워크스페이스 초대, 받은 친구 요청, 친구 검색, 친구 목록 순서이고 모양은 prototype-site의 list(true)와 같습니다.
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../auth/store.js'
@@ -11,9 +11,13 @@ import FriendEmpty from './FriendEmpty.vue'
 import SearchEmpty from './SearchEmpty.vue'
 import { matchFriends, useFriendStore } from './store.js'
 import { messageFor } from './messages.js'
+import { inviteMessage, useInviteStore } from '../chat/invites.js'
+import { useNotificationStore } from '../app/notifications.js'
 
 const auth = useAuthStore()
 const friend = useFriendStore()
+const invites = useInviteStore()
+const notification = useNotificationStore()
 const router = useRouter()
 const route = useRoute()
 
@@ -22,18 +26,12 @@ const searchInput = ref(null)
 const query = ref('')
 const loadError = ref('')
 const answering = ref(null) // 지금 응답 중인 요청의 requesterUserId
-const toast = ref('')
-const toastKey = ref(0) // 같은 문구가 연달아 와도 알림을 새로 그려서 애니메이션이 다시 돌게 합니다.
-let toastTimer
+const answeringInvite = ref(null) // 지금 응답 중인 초대의 inviteToken
 
 const shown = computed(() => matchFriends(friend.friends, query.value))
 
-function showToast(text) {
-  clearTimeout(toastTimer)
-  toast.value = text
-  toastKey.value += 1
-  toastTimer = setTimeout(() => (toast.value = ''), 2600)
-}
+// 알림은 헤더 틀(AppShell)이 한 곳에서 띄웁니다. 실시간 알림과 겹쳐 두 개가 쌓이지 않게 합니다.
+const showToast = text => notification.showToast(text)
 
 // 로그인이 만료되면 로그인 화면으로 보내고, 다시 로그인하면 이 화면으로 돌아옵니다.
 function expired() {
@@ -45,7 +43,7 @@ function expired() {
 async function load() {
   loadError.value = ''
   try {
-    await friend.load()
+    await Promise.all([friend.load(), invites.load()])
   } catch (e) {
     if (e.status === 401) return expired()
     loadError.value = messageFor(e)
@@ -64,10 +62,27 @@ async function answer(request, accept) {
   }
 }
 
+// 수락하면 목록에서 빠지고 그 워크스페이스로 바로 들어갑니다. 거절하면 목록에서만 빠집니다.
+async function answerInvite(invite, accept) {
+  answeringInvite.value = invite.inviteToken
+  try {
+    const result = await invites.respond(invite, accept)
+    if (accept) await router.push({ name: 'workspace-chat', params: { id: result.chatroomId } })
+    else showToast(`'${invite.name}' 초대를 거절했어요`)
+  } catch (e) {
+    if (e.status === 401) return expired()
+    showToast(inviteMessage(e))
+  } finally {
+    answeringInvite.value = null
+  }
+}
+
 function clearSearch() {
   query.value = ''
   searchInput.value.focus()
 }
+
+const expiresLabel = at => new Date(at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '까지'
 
 onMounted(load)
 </script>
@@ -91,16 +106,25 @@ onMounted(load)
           </div>
 
           <template v-else-if="friend.loaded">
+            <template v-if="invites.received.length">
+              <h3 class="inbox-title">받은 워크스페이스 초대 <small>{{ invites.received.length }}</small></h3>
+              <div v-for="i in invites.received" :key="i.inviteToken" class="item request invite">
+                <span class="avatar yellow" aria-hidden="true">{{ i.name.slice(0, 1) }}</span>
+                <span class="grow"><span><b>{{ i.nickname }}</b>님이 <b>{{ i.name }}</b> 워크스페이스에 초대했어요</span><small>{{ expiresLabel(i.expiresAt) }}</small></span>
+                <button type="button" class="primary small" :disabled="answeringInvite !== null" @click="answerInvite(i, true)">수락</button>
+                <button type="button" class="outline small" :disabled="answeringInvite !== null" @click="answerInvite(i, false)">거절</button>
+              </div>
+            </template>
             <template v-if="friend.received.length">
-              <h3 class="inbox-title">받은 요청 <small>{{ friend.received.length }}</small></h3>
+              <h3 class="inbox-title">받은 친구 요청 <small>{{ friend.received.length }}</small></h3>
               <div v-for="r in friend.received" :key="r.requesterUserId" class="item request">
                 <UserAvatar :name="r.nickname" />
                 <span class="grow"><span><b>{{ r.nickname }}</b>님이 친구 요청을 보냈어요</span><small>@{{ r.loginId }}</small></span>
                 <button type="button" class="primary small" :disabled="answering !== null" @click="answer(r, true)">수락</button>
                 <button type="button" class="outline small" :disabled="answering !== null" @click="answer(r, false)">거절</button>
               </div>
-              <h3 class="inbox-title">친구</h3>
             </template>
+            <h3 v-if="friend.received.length || invites.received.length" class="inbox-title">친구</h3>
 
             <template v-if="friend.friends.length">
               <input
@@ -125,6 +149,5 @@ onMounted(load)
     </section>
 
     <AddFriendDialog ref="addDialog" @sent="id => showToast(`${id}님에게 친구 요청을 보냈어요`)" @expired="expired" />
-    <div v-if="toast" :key="toastKey" class="toast" role="status">{{ toast }}</div>
   </AppShell>
 </template>

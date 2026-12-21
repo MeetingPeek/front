@@ -358,3 +358,33 @@ body:has(.chat-app) { margin: 0; }
   .conversation-log { padding-inline: 2px; }
   .conversation-composer { margin: 4px 0 max(12px, env(safe-area-inset-bottom)); }
 }
+
+/* 상단 '친구' 링크의 받은 요청·초대 배지 */
+.chat-friend-link { position: relative; }
+.chat-badge {
+  position: absolute; top: -2px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px;
+  border-radius: 9px; border: 1.5px solid white; background: #ff5d73; color: white;
+  font-size: 11px; font-weight: 800; line-height: 14px; text-align: center;
+}
+
+/* 멤버 초대 창: 친구 목록에서 바로 초대 */
+.invite-friends { display: grid; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--chat-line); }
+.invite-friends h3 { margin: 0; font-size: 14px; }
+.invite-friends ul { padding: 0; list-style: none; max-height: 240px; overflow: auto; }
+.invite-friends li { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.invite-friend-name { flex: 1; min-width: 0; display: grid; font-size: 14px; }
+.invite-friend-name :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.invite-friend-name small, .invite-friends-note, .invite-link-note { color: var(--chat-muted); font-size: 13px; }
+.invite-friends-note a { text-decoration: underline; }
+.chat-app .invite-friend-state { color: var(--chat-muted); font-size: 13px; }
+.chat-app .invite-friend-state:disabled { opacity: 1; }
+.invite-link-note { margin-top: 14px; }
+
+/* 실시간 알림 */
+.chat-toast {
+  position: fixed; z-index: 50; left: 50%; bottom: 28px; translate: -50% 0; padding: 10px 18px;
+  border: 2px solid var(--chat-ink); border-radius: 14px; background: white; box-shadow: 3px 3px var(--chat-ink);
+  font-weight: 600; animation: chat-toast 2.6s ease both;
+}
+@keyframes chat-toast { 0% { opacity: 0; translate: -50% 10px } 8%, 85% { opacity: 1; translate: -50% 0 } 100% { opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .chat-toast { animation: none; } }

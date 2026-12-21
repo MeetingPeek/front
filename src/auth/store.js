@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import * as api from './api.js'
 
-// accessToken은 탭을 닫으면 사라지도록 sessionStorage에 둡니다. 토큰은 15분이고 자동 재발급은 없습니다.
+// accessToken은 탭을 닫으면 사라지도록 sessionStorage에 둡니다. 토큰은 기본 12시간이고 자동 재발급은 없습니다.
 // 사용자 정보는 저장하지 않고 새로고침 때 GET /api/user/me로 다시 확인합니다.
 const TOKEN_KEY = 'meetingpeek.token'
 // 구글 인증으로 다른 사이트에 다녀오는 동안 원래 가려던 주소를 기억합니다.
