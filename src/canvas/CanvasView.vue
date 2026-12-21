@@ -7,6 +7,8 @@ import { useAuthStore } from '../auth/store.js'
 import { defaultsFor } from './schema.js'
 import { arrowHead, isWriting, textStyle } from './render.js'
 import { TOOL_BY_KEY } from './tools.js'
+import { COLOR_NAMES, STYLE_OPTIONS, commonValue, styleChanges } from './style.js'
+import { COLORS } from './schema.js'
 import { enterFullscreen, exitFullscreen, fullscreen, syncFullscreen } from './fullscreen.js'
 import { handlesFor, resizeChanges } from './geometry.js'
 import { boxFrom, hitBox, toggle } from './selection.js'
@@ -194,6 +196,19 @@ function display(el) {
 }
 
 const shown = computed(() => (past.value ? replay.board.list : list.value.map(display)))
+
+// --- 색 ---
+// 고른 요소에 배경이나 글자색이 있으면 도구 막대 아래에 색 막대를 띄운다. 여러 개를 고르면 한 번에 바꾼다.
+const picked = computed(() => sel.value.map(id => els.value[rid(id)]).filter(Boolean))
+const styleBar = computed(() => {
+  if (past.value || tool.value !== 'select' || editing.value || !picked.value.length) return null
+  const fill = commonValue(picked.value, 'fill')
+  const textColor = commonValue(picked.value, 'textColor')
+  return fill === undefined && textColor === undefined ? null : { fill, textColor }
+})
+function setStyle(prop, value) {
+  for (const c of styleChanges(picked.value, prop, value)) commit({ kind: 'update', id: c.id, changes: c.changes })
+}
 
 // 선택 도구로 고른 요소에만 크기 조절 손잡이를 보여 준다.
 const handles = computed(() => {
@@ -669,6 +684,21 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
         <button type="button" class="primary" @click="replay.goLive()">현재로 돌아가기</button>
       </div>
       <CanvasToolbar v-else v-model="tool" />
+      <div v-if="styleBar" class="style-bar" role="toolbar" aria-label="색" @pointerdown.stop>
+        <div v-if="styleBar.fill !== undefined" class="swatches" role="group" aria-label="배경색">
+          <span class="swatch-label" aria-hidden="true">배경</span>
+          <button v-for="c in STYLE_OPTIONS.fill" :key="c" type="button" class="swatch" :class="'c-' + c"
+            :style="{ '--c': COLORS[c] }" :aria-pressed="styleBar.fill === c" :aria-label="`배경 ${COLOR_NAMES[c]}`"
+            :title="`배경 ${COLOR_NAMES[c]}`" @click="setStyle('fill', c)" />
+        </div>
+        <span v-if="styleBar.fill !== undefined && styleBar.textColor !== undefined" class="style-sep" aria-hidden="true" />
+        <div v-if="styleBar.textColor !== undefined" class="swatches" role="group" aria-label="글자색">
+          <span class="swatch-label" aria-hidden="true">글자</span>
+          <button v-for="c in STYLE_OPTIONS.textColor" :key="c" type="button" class="swatch letter" :class="'c-' + c"
+            :style="{ '--c': COLORS[c] }" :aria-pressed="styleBar.textColor === c" :aria-label="`글자 ${COLOR_NAMES[c]}`"
+            :title="`글자 ${COLOR_NAMES[c]}`" @click="setStyle('textColor', c)"><span aria-hidden="true">가</span></button>
+        </div>
+      </div>
       <!-- 오른쪽 위: 연결 상태와 전체화면. 화면 맞춤(줌 바의 네 모서리)과 헷갈리지 않게 대각선 화살표와 글자로 그린다. -->
       <div class="corner">
         <b v-if="!past && live && live.status.value !== 'live'" class="live-state" role="status">
