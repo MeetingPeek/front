@@ -70,7 +70,7 @@ onBeforeUnmount(() => {
 
 <template>
   <AppShell>
-    <div class="direct-chat">
+    <div class="chat-app direct-chat">
       <ChatPanel v-if="chat && !unavailable && auth.user" :key="roomId" :room-id="roomId"
         :title="`${directChatName(chat)}님과 1:1 채팅`" :token="auth.token" :user="auth.user" :members="members"
         @expired="expire" @room-unavailable="unavailable = true" @latest="onLatest" />

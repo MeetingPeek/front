@@ -1,4 +1,6 @@
 import { createApp } from 'vue'
+// 공통 디자인 토큰은 다른 화면 CSS보다 먼저 읽습니다.
+import './app/tokens.css'
 import { createPinia } from 'pinia'
 import { createRouter, createWebHistory, RouterView } from 'vue-router'
 import FriendsView from './friend/FriendsView.vue'

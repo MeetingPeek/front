@@ -1,55 +1,98 @@
 <script setup>
 // 로그인한 뒤 화면의 공통 틀: 위 헤더, 왼쪽 워크스페이스 줄, 가운데 내용.
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+// 친구, 1:1 채팅, 워크스페이스(회의 포함) 화면이 모두 이 틀을 씁니다.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../auth/store.js'
 import { useFriendStore } from '../friend/store.js'
 import { useInviteStore } from '../chat/invites.js'
-import { listRooms } from '../chat/api.js'
+import { useRoomStore } from '../chat/rooms.js'
+import { createRoom } from '../chat/api.js'
 import { useNotificationStore } from './notifications.js'
 import UserAvatar from './UserAvatar.vue'
 import ChatRail from './ChatRail.vue'
+import ChatIcon from '../chat/ChatIcon.vue'
 import logo from '../logo.png'
 import './app.css'
+import '../chat/chat.css'
 
 const auth = useAuthStore()
 const friend = useFriendStore()
 const invites = useInviteStore()
+const roomStore = useRoomStore()
 const notification = useNotificationStore()
+const route = useRoute()
 const router = useRouter()
 const profile = ref(null)
-const rooms = ref([])
 // 탈퇴는 프로필 창 안에서 한 번 더 확인합니다. 창을 닫으면 처음 상태로 돌아갑니다.
 const confirming = ref(false)
 const withdrawError = ref('')
 
-// 헤더 배지를 위해 처음 한 번 불러옵니다. 실시간 연결이 붙으면 그쪽에서도 다시 불러옵니다.
-// 실패해도 배지만 안 보일 뿐이라 조용히 넘깁니다.
+// 워크스페이스 만들기 창. 어느 화면에서든 왼쪽 줄의 + 버튼으로 엽니다.
+const createDialog = ref(null)
+const roomName = ref('')
+const creating = ref(false)
+const createError = ref('')
+
+const inWorkspace = computed(() => String(route.name ?? '').startsWith('workspace-'))
+const selectedRoomId = computed(() => (inWorkspace.value && route.params.id ? Number(route.params.id) : null))
+
+// 헤더 배지와 왼쪽 줄을 위해 처음 한 번 불러옵니다. 실시간 연결이 붙으면 그쪽에서도 다시 불러옵니다.
+// 실패해도 배지만 안 보일 뿐이라 조용히 넘깁니다. 워크스페이스 화면은 목록을 직접 다시 불러와 오류를 보여 줍니다.
 onMounted(() => {
   if (!friend.loaded) friend.load().catch(() => {})
   if (!invites.loaded) invites.load().catch(() => {})
-  void refreshRooms()
+  if (!roomStore.loaded) roomStore.load().catch(() => {})
 })
-
-async function refreshRooms() {
-  try {
-    rooms.value = await listRooms(auth.token)
-  } catch {
-    // 워크스페이스 화면에서 목록을 다시 불러올 수 있습니다.
-  }
-}
 
 onBeforeUnmount(notification.onRoom(event => {
   if (event.type === 'ROOM_DELETED' ||
       (['MEMBER_JOINED', 'MEMBER_LEFT'].includes(event.type) && event.userId === auth.user?.userId)) {
-    void refreshRooms()
+    roomStore.load().catch(() => {})
   }
 }))
+
+function expire() {
+  auth.clear()
+  friend.reset()
+  roomStore.reset()
+  void router.replace({ name: 'login', query: { redirect: route.fullPath } })
+}
+
+async function openCreateWorkspace() {
+  roomName.value = ''
+  createError.value = ''
+  await nextTick()
+  createDialog.value.showModal()
+}
+
+async function createWorkspace() {
+  const title = roomName.value.trim()
+  if (!title || creating.value) return
+  creating.value = true
+  createError.value = ''
+  try {
+    const created = await createRoom(auth.token, title)
+    roomStore.add(created)
+    createDialog.value.close()
+    await router.push({ name: 'workspace-chat', params: { id: created.chatroomId } })
+  } catch (error) {
+    if (error.status === 401) {
+      createDialog.value.close()
+      expire()
+    } else {
+      createError.value = error.message
+    }
+  } finally {
+    creating.value = false
+  }
+}
 
 async function logout() {
   profile.value.close()
   await auth.logout()
   friend.reset()
+  roomStore.reset()
   router.replace({ name: 'login' })
 }
 
@@ -72,6 +115,7 @@ async function withdraw() {
   }
   profile.value.close()
   friend.reset()
+  roomStore.reset()
   router.replace({ name: 'login' })
 }
 
@@ -81,16 +125,16 @@ const friendLabel = () => (notification.badgeCount ? `친구, 받은 요청 ${no
 <template>
   <div class="app">
     <header>
-      <strong><img :src="logo" alt="">MeetingPeek</strong>
+      <RouterLink to="/" class="brand"><img :src="logo" alt="">MeetingPeek</RouterLink>
       <span class="grow" />
-      <!-- 워크스페이스 화면(채팅)은 아직 자기 틀을 따로 씁니다. 두 틀을 합칠 때까지 링크로 오갑니다. -->
-      <RouterLink :to="{ name: 'workspace-chat' }" class="friendLink" aria-label="워크스페이스" title="워크스페이스">
+      <RouterLink :to="{ name: 'workspace-chat' }" class="friendLink" :class="{ current: inWorkspace }"
+        :aria-current="inWorkspace ? 'page' : undefined" aria-label="워크스페이스" title="워크스페이스">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z" />
         </svg>
         워크스페이스
       </RouterLink>
-      <RouterLink to="/" class="friendLink" :aria-label="friendLabel()" :title="friendLabel()">
+      <RouterLink to="/" class="friendLink" :class="{ current: route.name === 'friends' }" :aria-label="friendLabel()" :title="friendLabel()">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2 M12 7a3.6 3.6 0 1 1-7.2 0A3.6 3.6 0 1 1 12 7 M16 4q6 3 0 6 M18 14q4 1 4 6" />
         </svg>
@@ -101,11 +145,16 @@ const friendLabel = () => (notification.badgeCount ? `친구, 받은 요청 ${no
       </button>
     </header>
     <main>
-      <ChatRail :rooms="rooms" />
-      <slot />
+      <ChatRail :rooms="roomStore.rooms" :selected-room-id="selectedRoomId">
+        <template #workspaceAction>
+          <button type="button" class="workspace-tile tile-add" aria-label="워크스페이스 만들기"
+            title="워크스페이스 만들기" @click="openCreateWorkspace"><ChatIcon name="plus" /></button>
+        </template>
+      </ChatRail>
+      <slot :open-create-workspace="openCreateWorkspace" />
     </main>
 
-    <dialog ref="profile" aria-labelledby="profile-title" @close="resetWithdraw">
+    <dialog ref="profile" class="app-dialog" aria-labelledby="profile-title" @close="resetWithdraw">
       <div class="row">
         <h3 id="profile-title">{{ auth.user.nickname }} <small>@{{ auth.user.loginId }}</small></h3>
         <button type="button" aria-label="닫기" title="닫기" @click="profile.close()">
@@ -122,10 +171,25 @@ const friendLabel = () => (notification.badgeCount ? `친구, 받은 요청 ${no
         <p v-if="withdrawError" class="withdraw-error" role="alert">{{ withdrawError }}</p>
         <div class="row">
           <button type="button" class="outline" :disabled="auth.busy" @click="resetWithdraw">취소</button>
-          <button type="button" class="danger" :disabled="auth.busy" @click="withdraw">탈퇴하기</button>
+          <button type="button" class="danger-button" :disabled="auth.busy" @click="withdraw">탈퇴하기</button>
         </div>
       </section>
     </dialog>
+
+    <dialog ref="createDialog" class="chat-dialog chat-app" aria-labelledby="create-workspace-title"
+      @cancel="creating && $event.preventDefault()">
+      <h2 id="create-workspace-title">워크스페이스 만들기</h2>
+      <form class="workspace-form" @submit.prevent="createWorkspace">
+        <label for="space-name">워크스페이스 이름</label>
+        <input id="space-name" v-model="roomName" required maxlength="100" placeholder="예: 미팅피크" :readonly="creating" autofocus>
+        <p v-if="createError" class="dialog-error" role="alert">{{ createError }}</p>
+        <div class="dialog-actions">
+          <button type="button" class="chat-outline" :disabled="creating" @click="createDialog.close()">취소</button>
+          <button class="chat-primary" :disabled="!roomName.trim() || creating">만들기</button>
+        </div>
+      </form>
+    </dialog>
+
     <div v-if="notification.toast" :key="notification.toast.key" class="toast" role="status">{{ notification.toast.text }}</div>
   </div>
 </template>

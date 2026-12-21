@@ -146,8 +146,7 @@ onMounted(load)
       <div class="row">
         <h2>친구 목록</h2>
         <button ref="addButton" type="button" class="primary add-friend" @click="addDialog.open()">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg>
-          친구 추가
+          <ChatIcon name="plus" />친구 추가
         </button>
       </div>
 
@@ -202,6 +201,7 @@ onMounted(load)
             </template>
             <FriendEmpty v-else />
           </template>
+          <p v-else class="friends-loading" role="status">친구 목록을 불러오는 중…</p>
         </div>
       </div>
     </section>
@@ -209,17 +209,17 @@ onMounted(load)
     <AddFriendDialog ref="addDialog" @sent="id => showToast(`${id}님에게 친구 요청을 보냈어요`)" @expired="expired" />
     <dialog
       ref="removeDialog"
-      class="remove-friend-dialog"
+      class="app-dialog remove-friend-dialog"
       aria-labelledby="remove-friend-title"
       aria-describedby="remove-friend-target"
       @cancel="removing && $event.preventDefault()"
     >
-      <h3 id="remove-friend-title">정말로 삭제하겠습니까?</h3>
+      <h3 id="remove-friend-title">친구를 삭제할까요?</h3>
       <p v-if="selectedFriend" id="remove-friend-target">{{ selectedFriend.nickname }} (@{{ selectedFriend.loginId }})</p>
       <p v-if="removeError" role="alert">{{ removeError }}</p>
       <div class="row">
-        <button type="button" class="outline" autofocus :disabled="removing" @click="removeDialog.close()">No</button>
-        <button type="button" class="danger" :disabled="removing" @click="removeFriend">Yes</button>
+        <button type="button" class="outline" autofocus :disabled="removing" @click="removeDialog.close()">취소</button>
+        <button type="button" class="danger-button" :disabled="removing" @click="removeFriend">삭제</button>
       </div>
     </dialog>
   </AppShell>

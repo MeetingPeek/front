@@ -5,16 +5,16 @@ import { useAuthStore } from '../auth/store.js'
 import { useFriendStore } from '../friend/store.js'
 import { useNotificationStore } from '../app/notifications.js'
 import { inviteMessage, inviteState, useInviteStore } from './invites.js'
-import { createRoom, issueInvite, listMembers, listRooms } from './api.js'
+import { issueInvite, listMembers } from './api.js'
+import { useRoomStore } from './rooms.js'
 import { createRoomPresence, getPresence, presenceTopic, splitMembers } from './roomPresence.js'
 import { listMeetings } from '../meeting/api.js'
 import { messageFor } from '../friend/messages.js'
 import ChatIcon from './ChatIcon.vue'
 import ChatPanel from './ChatPanel.vue'
-import ChatRail from '../app/ChatRail.vue'
+import AppShell from '../app/AppShell.vue'
 import MeetingList from '../meeting/MeetingList.vue'
 import MeetingBoard from '../meeting/MeetingBoard.vue'
-import logo from '../logo.png'
 import './chat.css'
 
 const CanvasView = defineAsyncComponent(() => import('../canvas/CanvasView.vue'))
@@ -24,7 +24,9 @@ const invites = useInviteStore()
 const notification = useNotificationStore()
 const route = useRoute()
 const router = useRouter()
-const rooms = ref([])
+const roomStore = useRoomStore()
+// 왼쪽 줄(AppShell)과 같은 목록을 씁니다.
+const rooms = computed(() => roomStore.rooms)
 const members = ref([])
 const loading = ref(true)
 const listError = ref('')
@@ -45,7 +47,6 @@ const meetingTitle = id => meetings.value.find(m => m.meetingId === id)?.title ?
 const requestingId = ref(null) // 지금 친구 요청을 보내는 멤버
 const dialog = ref(null)
 const action = ref('')
-const name = ref('')
 const inviteLink = ref('')
 const inviteExpiry = ref('')
 const copied = ref(false)
@@ -62,7 +63,6 @@ const chatOpen = computed(() => !boardOpen.value && route.query.view === 'chat')
 const meetingsOpen = computed(() => !boardOpen.value && !chatOpen.value)
 const room = computed(() => rooms.value.find(item => item.chatroomId === roomId.value))
 const roomLocation = id => ({ name: 'workspace-chat', params: { id } })
-const friendLabel = computed(() => (notification.badgeCount ? `친구, 받은 요청 ${notification.badgeCount}개` : '친구'))
 // 멤버 초대 창의 친구 목록. 이미 멤버인 친구와 초대를 보내 둔 친구는 버튼을 막습니다.
 const inviteFriends = computed(() => {
   const memberIds = new Set(members.value.map(member => member.userId))
@@ -76,13 +76,14 @@ const inviteButtonText = item => ({ member: '참여 중', pending: '초대 대�
 
 function expire() {
   auth.clear()
+  roomStore.reset()
   void router.replace({ name: 'login', query: { redirect: route.fullPath } })
 }
 
 async function refreshRooms() {
   listError.value = ''
   try {
-    rooms.value = await listRooms(auth.token)
+    await roomStore.load()
     if ((!roomId.value || !room.value) && rooms.value.length) {
       await router.replace(roomLocation(rooms.value[0].chatroomId))
     } else if (roomId.value && !room.value) {
@@ -219,7 +220,6 @@ function onRoomEvent(event) {
 
 async function openDialog(kind) {
   action.value = kind
-  name.value = ''
   inviteLink.value = ''
   inviteExpiry.value = ''
   copied.value = false
@@ -258,24 +258,6 @@ async function inviteFriend(item) {
   }
 }
 
-async function create() {
-  const title = name.value.trim()
-  if (!title || busy.value) return
-  busy.value = true
-  actionError.value = ''
-  try {
-    const created = await createRoom(auth.token, title)
-    rooms.value = [created, ...rooms.value]
-    dialog.value.close()
-    await router.push(roomLocation(created.chatroomId))
-  } catch (error) {
-    if (error.status === 401) expire()
-    else actionError.value = error.message
-  } finally {
-    busy.value = false
-  }
-}
-
 async function generateLink() {
   const id = roomId.value
   busy.value = true
@@ -303,39 +285,13 @@ async function copyInvite() {
     actionError.value = '링크를 선택해 직접 복사해 주세요.'
   }
 }
-
-async function logout() {
-  await auth.logout()
-  await router.replace({ name: 'login' })
-}
 </script>
 
 <template>
-  <div class="chat-app">
-    <header class="chat-topbar">
-      <RouterLink class="chat-brand" :to="{ name: 'workspace-chat' }">
-        <img :src="logo" width="36" height="36" alt="">
-        MeetingPeek
-      </RouterLink>
-      <div class="chat-profile" v-if="auth.user">
-        <span class="chat-avatar avatar-you" aria-hidden="true">{{ auth.user.nickname.slice(-2) }}</span>
-        <b>{{ auth.user.nickname }}</b>
-        <RouterLink :to="{ name: 'friends' }" class="chat-quiet chat-friend-link" :aria-label="friendLabel" :title="friendLabel">
-          친구<span v-if="notification.badgeCount" class="chat-badge" aria-hidden="true">{{ notification.badgeCount }}</span>
-        </RouterLink>
-        <button type="button" class="chat-quiet" :disabled="auth.busy" @click="logout">로그아웃</button>
-      </div>
-    </header>
-
-    <div class="chat-layout">
-      <ChatRail :rooms="rooms" :selected-room-id="roomId">
-        <template #workspaceAction>
-          <button type="button" class="workspace-tile tile-add" aria-label="워크스페이스 만들기"
-            title="워크스페이스 만들기" @click="openDialog('create')"><ChatIcon name="plus" /></button>
-        </template>
-      </ChatRail>
-
-      <main v-if="room && auth.user" class="workspace-chat" :class="{ 'workspace-meeting': meetingId !== null }">
+  <!-- 헤더, 왼쪽 줄, 워크스페이스 만들기 창, 알림은 공통 틀(AppShell)이 맡습니다. -->
+  <AppShell v-slot="{ openCreateWorkspace }">
+    <div class="chat-app workspace-view">
+      <section v-if="room && auth.user" class="workspace-chat" :class="{ 'workspace-meeting': meetingId !== null }">
         <!-- 회의에 들어가면 화면 전체가 회의가 된다(프로토타입 board()). 워크스페이스 제목과 탭은 회의 목록·공용 채팅에서만. -->
         <div v-if="meetingId === null" class="workspace-heading">
           <h1>{{ room.name }}</h1>
@@ -413,9 +369,9 @@ async function logout() {
             </template>
           </aside>
         </div>
-      </main>
+      </section>
 
-      <main v-else class="workspace-empty">
+      <section v-else class="workspace-empty">
         <p v-if="loading" role="status">워크스페이스를 불러오는 중…</p>
         <template v-else-if="listError">
           <p role="alert">{{ listError }}</p>
@@ -425,60 +381,47 @@ async function logout() {
           <div class="workspace-empty-icon"><ChatIcon name="chat" /></div>
           <h1>워크스페이스</h1>
           <p>워크스페이스를 만들고 팀원과 대화를 시작해 보세요.</p>
-          <button type="button" class="chat-primary" @click="openDialog('create')"><ChatIcon name="plus" />워크스페이스 만들기</button>
+          <button type="button" class="chat-primary" @click="openCreateWorkspace"><ChatIcon name="plus" />워크스페이스 만들기</button>
         </template>
-      </main>
-    </div>
+      </section>
 
-    <dialog ref="dialog" class="chat-dialog" aria-labelledby="chat-dialog-title" @cancel="busy && $event.preventDefault()">
-      <template v-if="action === 'create'">
-        <h2 id="chat-dialog-title">워크스페이스 만들기</h2>
-        <form class="workspace-form" @submit.prevent="create">
-          <label for="space-name">워크스페이스 이름</label>
-          <input id="space-name" v-model="name" required maxlength="100" placeholder="예: 미팅피크" :readonly="busy" autofocus>
+      <dialog ref="dialog" class="chat-dialog" aria-labelledby="chat-dialog-title" @cancel="busy && $event.preventDefault()">
+        <template v-if="action === 'invite'">
+          <h2 id="chat-dialog-title">멤버 초대</h2>
+          <section class="invite-friends" aria-labelledby="invite-friends-title">
+            <h3 id="invite-friends-title">친구 목록에서 바로 초대</h3>
+            <p v-if="friendsError" class="dialog-error" role="alert">{{ friendsError }}</p>
+            <p v-else-if="!friend.loaded" class="invite-friends-note" role="status">친구 목록을 불러오는 중…</p>
+            <p v-else-if="!inviteFriends.length" class="invite-friends-note">
+              아직 친구가 없어요. <RouterLink :to="{ name: 'friends' }">친구 화면</RouterLink>에서 먼저 친구를 추가해 보세요.
+            </p>
+            <ul v-else>
+              <li v-for="item in inviteFriends" :key="item.userId">
+                <span class="chat-avatar" aria-hidden="true">{{ item.nickname.slice(-2) }}</span>
+                <span class="invite-friend-name"><b>{{ item.nickname }}</b><small>@{{ item.loginId }}</small></span>
+                <button type="button" :class="item.state === 'available' ? 'chat-outline' : 'chat-quiet invite-friend-state'"
+                  :disabled="item.state !== 'available' || invitingId !== null"
+                  :aria-label="`${item.nickname} ${inviteButtonText(item)}`" @click="inviteFriend(item)">
+                  {{ inviteButtonText(item) }}
+                </button>
+              </li>
+            </ul>
+          </section>
+          <p class="invite-link-note">또는 초대 링크를 만들어 팀원에게 공유해 보세요.</p>
+          <label v-if="inviteLink" class="invite-label">초대 링크
+            <input :value="inviteLink" readonly @focus="$event.target.select()">
+          </label>
+          <small v-if="inviteExpiry">만료 {{ inviteExpiry }}</small>
           <p v-if="actionError" class="dialog-error" role="alert">{{ actionError }}</p>
           <div class="dialog-actions">
-            <button type="button" class="chat-outline" :disabled="busy" @click="dialog.close()">취소</button>
-            <button class="chat-primary" :disabled="!name.trim() || busy">만들기</button>
+            <button type="button" class="chat-outline" :disabled="busy" @click="dialog.close()">닫기</button>
+            <button v-if="inviteLink" type="button" class="chat-primary" @click="copyInvite">{{ copied ? '복사 완료' : '링크 복사' }}</button>
+            <button v-else type="button" class="chat-primary" :disabled="busy" @click="generateLink">
+              {{ busy ? '만드는 중…' : '초대 링크 만들기' }}
+            </button>
           </div>
-        </form>
-      </template>
-      <template v-else>
-        <h2 id="chat-dialog-title">멤버 초대</h2>
-        <section class="invite-friends" aria-labelledby="invite-friends-title">
-          <h3 id="invite-friends-title">친구 목록에서 바로 초대</h3>
-          <p v-if="friendsError" class="dialog-error" role="alert">{{ friendsError }}</p>
-          <p v-else-if="!friend.loaded" class="invite-friends-note" role="status">친구 목록을 불러오는 중…</p>
-          <p v-else-if="!inviteFriends.length" class="invite-friends-note">
-            아직 친구가 없어요. <RouterLink :to="{ name: 'friends' }">친구 화면</RouterLink>에서 먼저 친구를 추가해 보세요.
-          </p>
-          <ul v-else>
-            <li v-for="item in inviteFriends" :key="item.userId">
-              <span class="chat-avatar" aria-hidden="true">{{ item.nickname.slice(-2) }}</span>
-              <span class="invite-friend-name"><b>{{ item.nickname }}</b><small>@{{ item.loginId }}</small></span>
-              <button type="button" :class="item.state === 'available' ? 'chat-outline' : 'chat-quiet invite-friend-state'"
-                :disabled="item.state !== 'available' || invitingId !== null"
-                :aria-label="`${item.nickname} ${inviteButtonText(item)}`" @click="inviteFriend(item)">
-                {{ inviteButtonText(item) }}
-              </button>
-            </li>
-          </ul>
-        </section>
-        <p class="invite-link-note">또는 초대 링크를 만들어 팀원에게 공유해 보세요.</p>
-        <label v-if="inviteLink" class="invite-label">초대 링크
-          <input :value="inviteLink" readonly @focus="$event.target.select()">
-        </label>
-        <small v-if="inviteExpiry">만료 {{ inviteExpiry }}</small>
-        <p v-if="actionError" class="dialog-error" role="alert">{{ actionError }}</p>
-        <div class="dialog-actions">
-          <button type="button" class="chat-outline" :disabled="busy" @click="dialog.close()">닫기</button>
-          <button v-if="inviteLink" type="button" class="chat-primary" @click="copyInvite">{{ copied ? '복사 완료' : '링크 복사' }}</button>
-          <button v-else type="button" class="chat-primary" :disabled="busy" @click="generateLink">
-            {{ busy ? '만드는 중…' : '초대 링크 만들기' }}
-          </button>
-        </div>
-      </template>
-    </dialog>
-    <div v-if="notification.toast" :key="notification.toast.key" class="chat-toast" role="status">{{ notification.toast.text }}</div>
-  </div>
+        </template>
+      </dialog>
+    </div>
+  </AppShell>
 </template>

@@ -13,10 +13,10 @@
 }
 
 .meeting-list-heading { justify-content: space-between; margin-bottom: 12px; }
-.meeting-list-heading h2 span { margin-left: 4px; color: var(--chat-muted); font-size: 13px; }
+.meeting-list-heading h2 span { margin-left: 4px; color: var(--muted); font-size: 13px; }
 .meeting-list .meeting-rows { padding: 0; list-style: none; }
-.meeting-rows li { min-width: 0; padding: 4px 6px; border-bottom: 1px solid var(--chat-line); }
-.meeting-rows li:hover { background: #f7f6f1; }
+.meeting-rows li { min-width: 0; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.meeting-rows li:hover { background: var(--subtle); }
 .meeting-row-link {
   display: flex;
   align-items: center;
@@ -26,13 +26,13 @@
   padding: 9px 2px;
 }
 .meeting-row-title { flex: 1; overflow-wrap: anywhere; font-weight: 700; }
-.meeting-row-meta { display: flex; gap: 8px; color: var(--chat-muted); white-space: nowrap; }
+.meeting-row-meta { display: flex; gap: 8px; color: var(--muted); white-space: nowrap; }
 .meeting-row-meta span { max-width: 100px; overflow: hidden; text-overflow: ellipsis; }
 .meeting-row-meta span::after { content: ' ·'; }
 .meeting-row-actions { display: flex; flex: none; gap: 2px; }
 .meeting-row-actions .chat-quiet { min-width: 34px; min-height: 34px; padding: 5px; }
 .meeting-row-actions .chat-icon { width: 18px; height: 18px; }
-.meeting-delete-icon:hover { color: var(--chat-red); }
+.meeting-delete-icon:hover { color: var(--danger-ink); }
 
 .meeting-list-empty, .meeting-board-status {
   display: grid;
@@ -40,7 +40,7 @@
   justify-items: center;
   gap: 16px;
   text-align: center;
-  color: var(--chat-muted);
+  color: var(--muted);
 }
 .meeting-list-empty { min-height: 240px; padding: 24px; }
 .meeting-empty-mark {
@@ -48,20 +48,18 @@
   place-items: center;
   width: 66px;
   height: 62px;
-  background: #a8e7ca;
-  color: var(--chat-ink);
-  border: 2px solid var(--chat-ink);
+  background: var(--mint);
+  color: var(--ink);
+  border: 2px solid var(--ink);
   border-radius: 16px;
-  box-shadow: 3px 3px var(--chat-ink);
+  box-shadow: 3px 3px var(--ink);
   rotate: -6deg;
 }
 .meeting-empty-mark .chat-icon { width: 30px; height: 30px; }
-.meeting-list-status { display: grid; justify-items: start; gap: 10px; padding: 14px 0; color: var(--chat-muted); }
-.chat-app .meeting-delete-button { color: var(--chat-red); background: #fff0f1; border-color: var(--chat-red); }
-.chat-app .meeting-delete-button:hover:enabled { background: #ffdde1; }
+.meeting-list-status { display: grid; justify-items: start; gap: 10px; padding: 14px 0; color: var(--muted); }
 
 .meeting-board { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-.meeting-board-heading { min-height: 56px; padding: 6px 16px; border-bottom: 1px solid var(--chat-line); }
+.meeting-board-heading { min-height: 56px; padding: 6px 16px; border-bottom: 1px solid var(--line); }
 .meeting-board-heading .chat-quiet { flex: none; font-size: 13px; }
 .meeting-board-heading h2 { min-width: 0; overflow-wrap: anywhere; }
 .meeting-board-status { flex: 1; padding: 16px; }
@@ -78,19 +76,19 @@
 
 /* 회의 화면 헤더: prototype-site의 .heading, .crumb, .members와 같다 */
 .chat-app .meeting-board-heading { min-height: 56px; padding: 0 20px; gap: 10px; background: white; }
-.chat-app .meeting-crumb { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--chat-muted); font-weight: 600; white-space: nowrap; }
-.chat-app .meeting-crumb:hover { color: var(--chat-ink); }
+.chat-app .meeting-crumb { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.chat-app .meeting-crumb:hover { color: var(--ink); }
 .meeting-crumb-slash { color: #99a2af; }
 /* 회의 제목: 프로토타입 h2 (20px, 좁은 화면 16px) */
 .chat-app .meeting-board-heading h2 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 20px; letter-spacing: -.03em; }
 .meeting-grow { flex: 1; }
 .chat-app .meeting-members { display: inline-flex; align-items: center; flex: none; padding: 6px; border: 0; border-radius: 10px; background: transparent; }
-.chat-app .meeting-members:hover { background: #f1f4f8; }
+.chat-app .meeting-members:hover { background: var(--hover); }
 .meeting-members .chat-avatar { width: 28px; height: 28px; font-size: 10px; }
 .meeting-members .chat-avatar + .chat-avatar { margin-left: -6px; }
 /* 접속 표시 (프로토타입 .avatar.on / .off) */
 .meeting-members .chat-avatar { position: relative; }
-.meeting-members .chat-avatar.on::after { content: ''; position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; border-radius: 50%; background: #2fbf71; border: 2px solid white; }
+.meeting-members .chat-avatar.on::after { content: ''; position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--online); border: 2px solid white; }
 .meeting-members .chat-avatar.off { opacity: .45; }
 .meeting-members .chat-icon { margin-left: 8px; }
 @media (max-width: 760px) {

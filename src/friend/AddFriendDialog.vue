@@ -53,7 +53,7 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" aria-labelledby="add-friend-title">
+  <dialog ref="dialog" class="app-dialog" aria-labelledby="add-friend-title">
     <div class="row">
       <h3 id="add-friend-title">친구 추가</h3>
       <button type="button" aria-label="닫기" title="닫기" @click="dialog.close()">
