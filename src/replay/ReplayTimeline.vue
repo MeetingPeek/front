@@ -15,8 +15,13 @@ const props = defineProps({
   // 실시간 보드인지. 실제 회의는 부모가 정한다(끝으로 옮겨도 "현재로 돌아가기"를 눌러야 실시간).
   // 정하지 않으면(예시 화면) 마지막 순번을 실시간으로 본다.
   live: { type: Boolean, default: undefined },
+  // 회의 캔버스: 위쪽 노란 꼬다리로 바를 아래로 숨기고 다시 꺼낸다(v-model:tucked).
+  collapsible: { type: Boolean, default: false },
+  tucked: { type: Boolean, default: false },
 })
-const emit = defineEmits(['update:pos', 'update:unit', 'playing'])
+const emit = defineEmits(['update:pos', 'update:unit', 'playing', 'update:tucked'])
+// 숨겨진 동안 바 안의 버튼에 키보드 초점이 가지 않게 한다.
+const hiddenAttrs = computed(() => (props.collapsible && props.tucked ? { inert: '' } : {}))
 
 const timer = ref(null)
 let ticking = null // 재생 중 내가 보낸 위치. 부모가 다른 곳으로 옮기면 재생을 멈춘다.
@@ -70,8 +75,17 @@ defineExpose({ stop })
 </script>
 
 <template>
-  <div class="timeline">
-    <div class="units" role="group" aria-label="넘기는 단위">
+  <div class="timeline" :class="{ tucked: collapsible && tucked }">
+    <!-- 사다리꼴 꼬다리: 바가 떠 있으면 바에 올렸을 때만 보이고, 숨겨져 있으면 늘 보인다 -->
+    <button v-if="collapsible" type="button" class="timeline-tab" :aria-expanded="!tucked" aria-controls="timeline-controls"
+      :aria-label="tucked ? '복기 바 보이기' : '복기 바 숨기기'" :title="tucked ? '복기 바 보이기' : '복기 바 숨기기'"
+      @click="emit('update:tucked', !tucked)">
+      <svg width="60" height="18" viewBox="0 0 60 18" aria-hidden="true">
+        <path class="tab-shape" d="M1 18 L10 3.5 Q11.5 1 14.5 1 H45.5 Q48.5 1 50 3.5 L59 18" />
+        <path class="tab-chevron" :d="tucked ? 'M24.5 12 L30 7 L35.5 12' : 'M24.5 7 L30 12 L35.5 7'" />
+      </svg>
+    </button>
+    <div class="units" role="group" aria-label="넘기는 단위" v-bind="hiddenAttrs">
       <button
         v-for="(u, key) in UNITS"
         :key="key"
@@ -82,30 +96,32 @@ defineExpose({ stop })
         @click="emit('update:unit', key)"
       >{{ u.label }}</button>
     </div>
-    <button type="button" class="play" :disabled="!total" :aria-label="timer ? '정지' : '복기 재생'" :title="timer ? '정지' : '복기 재생'" @click="togglePlay">
-      <svg v-if="timer" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg>
-      <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>
-    </button>
-    <button type="button" :disabled="!pos" :aria-label="'이전 ' + UNITS[unit].name" :title="'이전 ' + UNITS[unit].name" @click="move(-1)">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-    </button>
-    <div class="scrubber">
-      <input
-        type="range"
-        min="0"
-        :max="total"
-        step="1"
-        :value="pos"
-        :disabled="!total"
-        aria-label="통합 이벤트 순번"
-        :aria-valuetext="`${pos}/${total} · ${stamp} ${describe(current)}`"
-        @input="seek(+$event.target.value)"
-      >
-      <span class="stamp" :style="{ '--progress': total ? pos / total : 0 }" aria-hidden="true">{{ stamp }}</span>
+    <div id="timeline-controls" class="timeline-controls" v-bind="hiddenAttrs">
+      <button type="button" class="play" :disabled="!total" :aria-label="timer ? '정지' : '복기 재생'" :title="timer ? '정지' : '복기 재생'" @click="togglePlay">
+        <svg v-if="timer" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg>
+        <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>
+      </button>
+      <button type="button" :disabled="!pos" :aria-label="'이전 ' + UNITS[unit].name" :title="'이전 ' + UNITS[unit].name" @click="move(-1)">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+      </button>
+      <div class="scrubber">
+        <input
+          type="range"
+          min="0"
+          :max="total"
+          step="1"
+          :value="pos"
+          :disabled="!total"
+          aria-label="통합 이벤트 순번"
+          :aria-valuetext="`${pos}/${total} · ${stamp} ${describe(current)}`"
+          @input="seek(+$event.target.value)"
+        >
+        <span class="stamp" :style="{ '--progress': total ? pos / total : 0 }" aria-hidden="true">{{ stamp }}</span>
+      </div>
+      <button type="button" :disabled="pos >= total" :aria-label="'다음 ' + UNITS[unit].name" :title="'다음 ' + UNITS[unit].name" @click="move(1)">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+      </button>
+      <b>{{ label }}</b>
     </div>
-    <button type="button" :disabled="pos >= total" :aria-label="'다음 ' + UNITS[unit].name" :title="'다음 ' + UNITS[unit].name" @click="move(1)">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-    </button>
-    <b>{{ label }}</b>
   </div>
 </template>
