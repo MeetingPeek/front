@@ -30,6 +30,11 @@ function serve(state) {
     if (server.fail?.[`${init.method} ${path}`]) return reply(...server.fail[`${init.method} ${path}`])
     if (init.method === 'GET' && path === '/api/friend') return reply(200, server.friends)
     if (init.method === 'GET' && path === '/api/friend/request') return reply(200, server.received)
+    const target = path.match(/^\/api\/friend\/(\d+)$/)
+    if (init.method === 'DELETE' && target) {
+      server.friends = server.friends.filter(friend => friend.userId !== Number(target[1]))
+      return reply(204)
+    }
     if (init.method === 'POST' && path === '/api/friend/request') return reply(201, { requesterUserId: 5, receiverUserId: 9, status: 'PENDING' })
     const m = path.match(/^\/api\/friend\/request\/(\d+)$/)
     if (init.method === 'POST' && m) {
@@ -91,6 +96,28 @@ test('거절하면 요청만 사라지고 친구 목록은 그대로다', async 
   await friend.respond(8, false)
   assert.equal(friend.requestCount, 0)
   assert.deepEqual(friend.friends, [])
+})
+
+test('친구 삭제는 대상 ID로 요청하고 해당 친구만 목록에서 지운다', async () => {
+  const seoyun = { userId: 8, loginId: 'seoyun', nickname: '서윤' }
+  const minjun = { userId: 3, loginId: 'minjun', nickname: '민준' }
+  serve({ friends: [seoyun, minjun], received: [] })
+  const friend = loggedIn()
+  await friend.load()
+  await friend.remove(8)
+  assert.deepEqual(calls.find(c => c.method === 'DELETE'), {
+    path: '/api/friend/8', method: 'DELETE', auth: 'Bearer jwt-1', body: undefined,
+  })
+  assert.deepEqual(friend.friends, [minjun])
+})
+
+test('친구 삭제가 실패하면 기존 목록을 보존한다', async () => {
+  const seoyun = { userId: 8, loginId: 'seoyun', nickname: '서윤' }
+  serve({ friends: [seoyun], received: [], fail: { 'DELETE /api/friend/8': [500, { code: 'INTERNAL_ERROR' }] } })
+  const friend = loggedIn()
+  await friend.load()
+  await assert.rejects(friend.remove(8), e => e.status === 500)
+  assert.deepEqual(friend.friends, [seoyun])
 })
 
 test('이미 처리된 요청이면 목록을 다시 불러온 뒤 오류를 알린다', async () => {
