@@ -6,6 +6,7 @@ import { openChatSocket } from './socket.js'
 import ChatIcon from './ChatIcon.vue'
 import PlaneBuddy from './PlaneBuddy.vue'
 import { useMeetingReplay } from '../replay/meetingReplay.js'
+import { CLEAR_RECENT, clampChatHeight, fullscreen } from '../canvas/fullscreen.js'
 
 const props = defineProps({
   title: { type: String, default: '공용 채팅' },
@@ -69,6 +70,61 @@ const days = computed(() => {
   }
   return groups
 })
+
+// 캔버스 전체화면이면 회의 채팅은 캔버스 위에 떠 있는 패널이 된다. 높이는 아래 손잡이로 바꾸고,
+// 투명 모드를 켜면 마우스가 없을 때 배경이 거의 사라지고 최근 메시지 몇 개만 남는다(복기 중이거나 올리면 다시 불투명).
+const FLOAT_KEY = 'meetingpeek.floatingChat'
+const saved = (() => {
+  try { return JSON.parse(localStorage.getItem(FLOAT_KEY)) ?? {} } catch { return {} }
+})()
+const clear = ref(Boolean(saved.clear))
+const floating = computed(() => isMeeting.value && fullscreen.value)
+const floatHeight = ref(Number(saved.height) || 440)
+const panel = ref(null)
+// 투명 모드에서 최근 메시지만 남기는 건 채팅을 맨 아래(최신)에 두고 있을 때뿐이다. 위로 올려 읽는 중이면 그 자리를 그대로 둔다.
+const atBottom = ref(true)
+const recent = computed(() => new Set(sorted.value.slice(-CLEAR_RECENT).map(m => m.payload.messageId)))
+const isOld = message => floating.value && atBottom.value && !recent.value.has(message.payload.messageId)
+function onLogScroll() {
+  atBottom.value = nearBottom()
+  if (atBottom.value) showLatest.value = false
+}
+watch(() => sorted.value.length, () => nextTick(() => { atBottom.value = nearBottom() }))
+watch([clear, floatHeight], () => {
+  try { localStorage.setItem(FLOAT_KEY, JSON.stringify({ clear: clear.value, height: floatHeight.value })) } catch { /* 저장 못 해도 동작은 같다 */ }
+})
+// 떠 있는 패널로 바뀌거나 돌아올 때 크기가 달라진다. 맨 아래에서 보고 있었으면 맨 아래를 지키고, 아니면 그대로 둔다.
+watch(floating, on => {
+  const follow = nearBottom()
+  nextTick(() => {
+    if (on) floatHeight.value = fitHeight(floatHeight.value)
+    if (follow) void jumpToLatest()
+  })
+})
+const maxFloatHeight = () => parseFloat(getComputedStyle(panel.value).maxHeight) || Infinity
+const fitHeight = h => (panel.value ? clampChatHeight(h, maxFloatHeight()) : h)
+function startResize(e) {
+  if (e.button !== 0) return
+  e.preventDefault()
+  const startY = e.clientY
+  const startH = panel.value.getBoundingClientRect().height
+  const max = maxFloatHeight()
+  const move = ev => { floatHeight.value = clampChatHeight(startH + ev.clientY - startY, max) }
+  const up = () => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+  }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
+}
+function resizeByKey(e) {
+  const step = { ArrowUp: -40, ArrowDown: 40 }[e.key]
+  if (!step) return
+  e.preventDefault()
+  floatHeight.value = fitHeight(floatHeight.value + step)
+}
 
 function sender(id) {
   if (id === props.user.userId) return props.user.nickname
@@ -286,13 +342,23 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="conversation-panel" :class="{ ready: draft.trim() }" :aria-label="title">
+  <section ref="panel" class="conversation-panel"
+    :class="{ ready: draft.trim(), 'chat-floating': floating, 'chat-clear': floating && clear }"
+    :style="floating ? { '--float-h': floatHeight + 'px' } : null" :aria-label="title">
     <header class="conversation-heading">
       <h2><ChatIcon name="chat" />{{ title }}</h2>
       <span v-if="!connected" class="connection-status" role="status">연결 중…</span>
+      <!-- 투명 모드: 도구 막대 버튼처럼 켜지면 노랗게 채워진다. 아이콘은 반쯤 비친 말풍선. -->
+      <button v-if="floating" type="button" class="clear-toggle" :aria-pressed="clear" aria-label="투명 모드"
+        :title="clear ? '투명 모드 끄기' : '투명 모드: 마우스를 치우면 배경이 비치고 최근 메시지만 보여요'" @click="clear = !clear">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" stroke-dasharray="3 2.6" />
+          <path d="M8 9h8M8 12.5h5" />
+        </svg>
+      </button>
     </header>
 
-    <div ref="log" class="conversation-log" @scroll="nearBottom() && (showLatest = false)">
+    <div ref="log" class="conversation-log" @scroll="onLogScroll">
       <p v-if="loading" class="conversation-empty" role="status">메시지를 불러오는 중…</p>
       <div v-else-if="!messages.size && !historyError" class="conversation-empty vignette">
         <PlaneBuddy ref="planeScene" />
@@ -313,7 +379,7 @@ onBeforeUnmount(() => {
         <template v-for="message in day.messages" :key="message.payload.messageId">
         <div v-if="firstAfter !== null && firstAfter === message.seq" class="replay-divider" role="separator">{{ pastTime }} 이후 대화</div>
         <div class="conversation-message"
-          :class="{ 'message-mine': message.who === user.userId, 'message-focus': highlighted !== null && highlighted === message.seq, 'message-after': isAfter(message) }"
+          :class="{ 'message-old': isOld(message), 'message-mine': message.who === user.userId, 'message-focus': highlighted !== null && highlighted === message.seq, 'message-after': isAfter(message) }"
           :data-seq="isMeeting ? message.seq : null">
           <span v-if="message.who !== user.userId" class="chat-avatar" aria-hidden="true">{{ sender(message.who).slice(-2) }}</span>
           <div class="message-content">
@@ -343,5 +409,7 @@ onBeforeUnmount(() => {
         <ChatIcon name="send" />
       </button>
     </form>
+    <div v-if="floating" class="float-grip" role="separator" aria-orientation="horizontal" aria-label="채팅 높이 조절 (위아래 화살표)"
+      :aria-valuenow="floatHeight" tabindex="0" title="끌어서 높이 조절" @pointerdown="startResize" @keydown="resizeByKey" />
   </section>
 </template>

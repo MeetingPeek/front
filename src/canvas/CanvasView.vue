@@ -7,6 +7,7 @@ import { useAuthStore } from '../auth/store.js'
 import { defaultsFor } from './schema.js'
 import { arrowHead, isWriting, textStyle } from './render.js'
 import { TOOL_BY_KEY } from './tools.js'
+import { enterFullscreen, exitFullscreen, fullscreen, syncFullscreen } from './fullscreen.js'
 import { handlesFor, resizeChanges } from './geometry.js'
 import { boxFrom, hitBox, toggle } from './selection.js'
 import { ZOOM, ZOOM_STEP, centerAt, centerOn, contentBox, edgeMarker, fitView, panBy, toScreen, toWorld, wheelFactor, zoomAt, zoomTo } from './camera.js'
@@ -116,6 +117,17 @@ function fitAll() {
   glideTo(fitView(contentBox(shown.value), size.value.width, size.value.height,
     { top: EDGE.top + pad, right: EDGE.right + pad, bottom: (tucked.value ? 40 : EDGE.bottom) + pad, left: EDGE.left + pad }))
 }
+// 전체화면: 회의 화면이면 캔버스와 회의 채팅을 담은 상자를, 그 밖에는 캔버스만 화면에 꽉 채운다(fullscreen.js).
+const page = ref(null)
+const ownRoot = ref(false)
+const fullscreenRoot = () => page.value?.closest('[data-fullscreen-root]') ?? page.value
+function toggleFullscreen() {
+  if (fullscreen.value) return exitFullscreen()
+  const root = fullscreenRoot()
+  ownRoot.value = root === page.value
+  if (root) void enterFullscreen(root)
+}
+const onFullscreenChange = () => syncFullscreen()
 // 복기 바 숨기기. 처음에는 떠 있다.
 const tucked = ref(false)
 const boardStyle = computed(() => ({
@@ -475,6 +487,11 @@ function onKeydown(e) {
     return
   }
   if (e.target.closest?.('textarea, input')) return
+  // 전체화면은 Esc로 끝낸다. 브라우저 전체화면이면 브라우저가 먼저 끝내고, 창 안 전체화면이면 여기서 끝낸다.
+  if (e.key === 'Escape' && fullscreen.value) {
+    void exitFullscreen()
+    return
+  }
   // Ctrl + 0: 100%, Ctrl + +/-: 확대·축소. 브라우저 확대 대신 캔버스를 확대한다. 실시간과 복기 모두.
   if ((e.ctrlKey || e.metaKey) && !e.altKey) {
     const zoomKey = { '0': 'reset', Numpad0: 'reset', '+': 'in', '=': 'in', NumpadAdd: 'in', '-': 'out', _: 'out', NumpadSubtract: 'out' }
@@ -496,6 +513,11 @@ function onKeydown(e) {
     return
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return
+  // F: 전체화면 켜고 끄기. 실시간과 복기 모두.
+  if (e.key.toLowerCase() === 'f' && !e.shiftKey) {
+    e.preventDefault()
+    return toggleFullscreen()
+  }
   // 과거 보드는 읽기 전용이라 Esc(선택 해제)만 받는다.
   if (past.value) {
     if (e.key === 'Escape') replay.select([])
@@ -581,6 +603,7 @@ const restoreSpot = computed(() => {
 watch(() => shown.value.length, frame)
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
+  document.addEventListener('fullscreenchange', onFullscreenChange)
   frame()
   // 처음 크기는 바로 잰다. ResizeObserver는 화면이 그려질 때에야 알려 준다.
   if (viewport.value) {
@@ -596,6 +619,8 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  document.removeEventListener('fullscreenchange', onFullscreenChange)
+  void exitFullscreen()
   sizeObserver?.disconnect()
   clearTimeout(glideTimer)
   clearTimeout(glanceTimer)
@@ -619,13 +644,15 @@ const KEYS_HELP = [
   ['Ctrl + 휠', '확대, 축소'],
   ['Ctrl + ＋ / −', '확대, 축소'],
   ['Ctrl + 0', '100%로'],
+  ['F', '전체화면'],
+  ['Esc', '전체화면 끝내기'],
 ]
 // '+', '/', ','는 키가 아니라 이음 기호로 그린다.
 const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.test(w) }))
 </script>
 
 <template>
-  <div class="canvas-page" :class="{ replay: replay }">
+  <div ref="page" class="canvas-page" :class="{ replay: replay, 'is-fullscreen': fullscreen, 'fullscreen-own': fullscreen && ownRoot }">
     <div class="canvas dots" :class="{ gliding, 'timeline-tucked': tucked }" :style="dotsStyle">
       <div class="keys">
         <button type="button" aria-label="단축키 도움말" aria-describedby="keys-list">?</button>
@@ -642,12 +669,21 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
         <button type="button" class="primary" @click="replay.goLive()">현재로 돌아가기</button>
       </div>
       <CanvasToolbar v-else v-model="tool" />
-      <span v-if="!past" class="count">
-        <b v-if="live && live.status.value !== 'live'" class="live-state" role="status">
+      <!-- 오른쪽 위: 연결 상태와 전체화면. 화면 맞춤(줌 바의 네 모서리)과 헷갈리지 않게 대각선 화살표와 글자로 그린다. -->
+      <div class="corner">
+        <b v-if="!past && live && live.status.value !== 'live'" class="live-state" role="status">
           {{ live.status.value === 'connecting' ? '연결하는 중' : live.status.value === 'offline' ? '연결 끊김, 다시 연결하는 중' : '연결 종료' }}
         </b>
-        요소 {{ list.length }}개
-      </span>
+        <button type="button" class="screen-toggle" :aria-pressed="fullscreen"
+          :aria-label="fullscreen ? '전체화면 끝내기' : '전체화면으로 보기'" :title="fullscreen ? '전체화면 끝내기 (Esc)' : '전체화면으로 보기 (F)'"
+          @click="toggleFullscreen">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path v-if="fullscreen" d="M20 4l-6 6M14 5v5h5M4 20l6-6M10 19v-5H5" />
+            <path v-else d="M14 10l6-6M15 4h5v5M10 14l-6 6M9 20H4v-5" />
+          </svg>
+          <span>{{ fullscreen ? '끝내기' : '전체화면' }}</span>
+        </button>
+      </div>
       <p v-if="live?.notice.value" class="live-notice" role="alert">{{ live.notice.value }}</p>
       <details v-if="live?.unsavedText.value.size" class="unsaved-text">
         <summary>저장되지 않은 본문 {{ live.unsavedText.value.size }}개</summary>

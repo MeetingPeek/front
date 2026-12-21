@@ -123,7 +123,8 @@ const friendLabel = () => (notification.badgeCount ? `친구, 받은 요청 ${no
 </script>
 
 <template>
-  <div class="app">
+  <!-- 토큰이 끝나 로그인 화면으로 넘어가는 사이(auth.user가 비는 순간)에는 그리지 않는다 -->
+  <div v-if="auth.user" class="app">
     <header>
       <RouterLink to="/" class="brand"><img :src="logo" alt="">MeetingPeek</RouterLink>
       <span class="grow" />
