@@ -1,7 +1,8 @@
 // 실제 회의의 복기 상태 (F-015, F-017, F-018). prototype-site의 회의 화면과 같은 방식이다.
 //
-// - 회의 보드 아래 타임라인은 늘 떠 있다. 끝(마지막 순번)이면 실시간 보드("N/N · 현재")다.
+// - 회의 보드 아래 타임라인은 늘 떠 있다. 실시간 보드일 때는 "N/N · 현재"다.
 // - 메시지를 누르거나 타임라인을 움직이면 같은 캔버스가 그 시점 보드(읽기 전용)로 바뀐다. past가 그 순번이다.
+//   타임라인을 끝까지 옮겨도 읽기 전용 그대로다. 화면이 갑자기 바뀌지 않도록 "현재로 돌아가기"를 눌러야만 돌아간다.
 // - "현재로 돌아가기"는 past를 비운다. 실시간 보드(live.js)는 그동안에도 뒤에서 계속 맞춘다.
 //
 // 회의를 열 때 이벤트를 처음부터 받고(getAllEvents), 그 뒤에는 회의 채팅 소켓이 받는 이벤트를 이어 붙인다(ingest).
@@ -90,10 +91,9 @@ export const useMeetingReplay = meetingId => defineStore('replay:meeting:' + mee
   const selected = computed(() => selectedIds.value.map(id => board.value.elements?.[id]).filter(Boolean))
   const errorMessage = computed(() => (error.value ? replayErrorMessage(error.value) : ''))
 
-  // 타임라인 위치를 옮긴다. 끝까지 가면 실시간 보드로 돌아간다.
+  // 타임라인 위치를 옮긴다. 끝까지 가도 과거 보드(읽기 전용)로 남는다. 실시간 보드로는 goLive로만 돌아간다.
   function seek(seq) {
-    const next = Math.max(0, Math.min(total.value, seq))
-    past.value = next >= total.value ? null : next
+    past.value = Math.max(0, Math.min(total.value, seq))
     // 그 시점 보드에 없는 요소는 선택에서 뺀다.
     if (selectedIds.value.length) select(selectedIds.value)
   }

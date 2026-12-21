@@ -257,7 +257,7 @@ async function logout() {
           title="워크스페이스 만들기" @click="openDialog('create')"><ChatIcon name="plus" /></button>
       </nav>
 
-      <main v-if="room && auth.user" class="workspace-chat">
+      <main v-if="room && auth.user" class="workspace-chat" :class="{ 'workspace-meeting': meetingId !== null }">
         <!-- 회의에 들어가면 화면 전체가 회의가 된다(프로토타입 board()). 워크스페이스 제목과 탭은 회의 목록·공용 채팅에서만. -->
         <div v-if="meetingId === null" class="workspace-heading">
           <h1>{{ room.name }}</h1>

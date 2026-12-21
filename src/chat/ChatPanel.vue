@@ -4,6 +4,7 @@ import { history } from './api.js'
 import { getMeetingEvents } from '../meeting/api.js'
 import { openChatSocket } from './socket.js'
 import ChatIcon from './ChatIcon.vue'
+import PlaneBuddy from './PlaneBuddy.vue'
 import { useMeetingReplay } from '../replay/meetingReplay.js'
 
 const props = defineProps({
@@ -193,9 +194,24 @@ function receive(event, acknowledgement = false, clientMessageId) {
   else if (isNew) showLatest.value = true
 }
 
+// 첫 메시지를 보내면 파란 친구가 들고 있던 종이비행기를 날려 보낸다 (프로토타입 launchPlane).
+// 빈 화면은 메시지가 오면 사라지므로, 같은 그림을 화면 위에 복제해 날린다.
+const planeScene = ref(null)
+function launchPlane() {
+  const scene = planeScene.value?.$el
+  if (!scene || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  const box = scene.getBoundingClientRect()
+  const ghost = scene.cloneNode(true)
+  Object.assign(ghost.style, { left: box.left + 'px', top: box.top + 'px', width: box.width + 'px' })
+  ghost.classList.add('flying')
+  document.querySelector('.chat-app')?.append(ghost)
+  setTimeout(() => ghost.remove(), 720)
+}
+
 function send() {
   const content = draft.value.trim()
   if (!content || !connected.value || sending.value) return
+  if (!messages.value.size) launchPlane()
   if (pending?.content !== content) {
     const id = globalThis.crypto.randomUUID?.() ?? Array.from(
       globalThis.crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0'),
@@ -265,7 +281,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="conversation-panel" :aria-label="title">
+  <section class="conversation-panel" :class="{ ready: draft.trim() }" :aria-label="title">
     <header class="conversation-heading">
       <h2><ChatIcon name="chat" />{{ title }}</h2>
       <span v-if="!connected" class="connection-status" role="status">연결 중…</span>
@@ -273,9 +289,9 @@ onBeforeUnmount(() => {
 
     <div ref="log" class="conversation-log" @scroll="nearBottom() && (showLatest = false)">
       <p v-if="loading" class="conversation-empty" role="status">메시지를 불러오는 중…</p>
-      <div v-else-if="!messages.size && !historyError" class="conversation-empty">
-        <ChatIcon name="plane" />
-        <p>첫 메시지를 보내 보세요.</p>
+      <div v-else-if="!messages.size && !historyError" class="conversation-empty vignette">
+        <PlaneBuddy ref="planeScene" />
+        <h3>첫 메시지를 보내 보세요.</h3>
       </div>
       <div v-if="nextBefore != null" class="older-messages">
         <button type="button" class="chat-outline" :disabled="loadingOlder" @click="loadOlder">

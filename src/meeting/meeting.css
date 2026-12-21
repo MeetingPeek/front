@@ -81,7 +81,8 @@
 .chat-app .meeting-crumb { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--chat-muted); font-weight: 600; white-space: nowrap; }
 .chat-app .meeting-crumb:hover { color: var(--chat-ink); }
 .meeting-crumb-slash { color: #99a2af; }
-.meeting-board-heading h2 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* 회의 제목: 프로토타입 h2 (20px, 좁은 화면 16px) */
+.chat-app .meeting-board-heading h2 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 20px; letter-spacing: -.03em; }
 .meeting-grow { flex: 1; }
 .chat-app .meeting-members { display: inline-flex; align-items: center; flex: none; padding: 6px; border: 0; border-radius: 10px; background: transparent; }
 .chat-app .meeting-members:hover { background: #f1f4f8; }
@@ -90,5 +91,6 @@
 .meeting-members .chat-icon { margin-left: 8px; }
 @media (max-width: 760px) {
   .chat-app .meeting-board-heading { padding: 0 10px; gap: 4px; }
+  .chat-app .meeting-board-heading h2 { font-size: 16px; }
   .meeting-members .chat-avatar { display: none; }
 }
