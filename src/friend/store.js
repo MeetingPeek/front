@@ -12,18 +12,22 @@ export const useFriendStore = defineStore('friend', () => {
   const received = ref([])
   const loaded = ref(false)
   const loading = ref(false)
+  let loadVersion = 0
 
   const requestCount = computed(() => received.value.length)
 
   async function load() {
+    const token = auth.token
+    const version = ++loadVersion
     loading.value = true
     try {
-      const [f, r] = await Promise.all([api.friends(auth.token), api.receivedRequests(auth.token)])
+      const [f, r] = await Promise.all([api.friends(token), api.receivedRequests(token)])
+      if (version !== loadVersion || token !== auth.token) return
       friends.value = f
       received.value = r
       loaded.value = true
     } finally {
-      loading.value = false
+      if (version === loadVersion) loading.value = false
     }
   }
 
@@ -44,17 +48,32 @@ export const useFriendStore = defineStore('friend', () => {
     }
   }
 
+  async function remove(userId) {
+    const token = auth.token
+    try {
+      await api.removeFriend(token, userId)
+    } catch (e) {
+      if (e.code !== 'FRIEND_NOT_FOUND') throw e
+    }
+    if (token !== auth.token) return
+    friends.value = friends.value.filter(friend => friend.userId !== userId)
+    // 삭제가 커밋되기 전에 시작한 조회가 이전 관계를 목록에 되살리지 않게 합니다.
+    void load().catch(() => {})
+  }
+
   function reset() {
+    loadVersion++
     friends.value = []
     received.value = []
     loaded.value = false
+    loading.value = false
   }
 
   // 로그아웃이나 다른 계정 로그인으로 토큰이 바뀌면 이전 사용자의 목록을 지웁니다.
   // 워크스페이스 화면처럼 이 스토어를 모르는 곳에서 로그아웃해도 남지 않게 합니다.
   watch(() => auth.token, reset)
 
-  return { friends, received, loaded, loading, requestCount, load, send, respond, reset }
+  return { friends, received, loaded, loading, requestCount, load, send, respond, remove, reset }
 })
 
 // 친구 이름 검색. 닉네임과 아이디 둘 다에서 찾고, 대소문자는 가리지 않습니다.

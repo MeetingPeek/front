@@ -83,10 +83,10 @@ test('타임라인을 끝까지 옮기거나 현재로 돌아가면 실시간 �
   replay.seek(5)
   assert.equal(replay.active, false)
   replay.seek(1)
-  replay.select('31')
+  replay.select(['31'])
   replay.goLive()
   assert.equal(replay.active, false)
-  assert.equal(replay.selectedId, null)
+  assert.deepEqual(replay.selectedIds, [])
 })
 
 test('불러오기 전에 ?seq로 열면 받은 뒤 그 순번으로 간다. 마지막보다 크면 실시간 보드', async () => {
@@ -199,20 +199,21 @@ test('회의를 나가면(reset) 늦게 도착한 응답이 상태를 다시 채
   assert.equal(replay.total, 0)
 })
 
-test('그 시점 보드에 있는 요소만 고를 수 있고, 사라지는 시점으로 옮기면 선택이 풀린다', async () => {
-  serve({ events: EVENTS })
+test('그 시점 보드에 있는 요소만 여러 개 고를 수 있고, 사라지는 시점으로 옮기면 그것만 빠진다', async () => {
+  // 1~4는 같고, 5 둘째 메모 생성, 6 첫 메모 삭제(끝이라 실시간 보드)
+  const second = { seq: 5, type: 'ELEMENT_CREATE', who: 5, el: 32, payload: memo(300, '친구 목록'), at: at(4) }
+  serve({ events: [...EVENTS.slice(0, 4), second, { ...EVENTS[4], seq: 6, at: at(5) }] })
   const replay = replayFor()
   await replay.load()
   replay.seek(3)
-  replay.select('99')
-  assert.equal(replay.selected, null)
-  replay.select('31')
-  assert.equal(replay.selected.text, '가입 화면')
-  assert.equal(replay.selected.x, 50)
-  replay.seek(4)
-  assert.equal(replay.selectedId, '31')
+  replay.select(['99'])
+  assert.deepEqual(replay.selected, [])
   replay.seek(5)
-  assert.equal(replay.selectedId, null)
+  replay.select(['31', '32', '31', '99'])
+  assert.deepEqual(replay.selectedIds, ['31', '32'])
+  assert.deepEqual(replay.selected.map(el => [el.text, el.x]), [['가입 화면', 50], ['친구 목록', 300]])
+  replay.seek(4) // 둘째 메모가 아직 없는 시점
+  assert.deepEqual(replay.selectedIds, ['31'])
 })
 
 test('변경 이력은 그 요소를 바꾼 이벤트만 시간순으로, 설명은 이름과 종류로', () => {
