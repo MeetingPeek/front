@@ -74,14 +74,21 @@ test('채팅 순번으로 열면 같은 캔버스가 그 시점 보드(읽기 �
   assert.deepEqual(replay.board.list.map(el => [el.id, el.x]), [['31', 50]])
 })
 
-test('타임라인을 끝까지 옮기거나 현재로 돌아가면 실시간 보드로 돌아간다', async () => {
+test('타임라인을 끝까지 옮겨도 읽기 전용 그대로고, 현재로 돌아가기를 눌러야 실시간 보드다', async () => {
   serve({ events: EVENTS })
   const replay = replayFor()
   await replay.load()
   replay.seek(3)
   assert.equal(replay.active, true)
   replay.seek(5)
+  assert.equal(replay.active, true)
+  assert.equal(replay.past, 5)
+  assert.deepEqual(replay.board.list, []) // 5번에서 메모가 지워진 보드
+  replay.seek(99)
+  assert.equal(replay.past, 5)
+  replay.goLive()
   assert.equal(replay.active, false)
+  assert.equal(replay.pos, 5)
   replay.seek(1)
   replay.select(['31'])
   replay.goLive()
@@ -89,14 +96,14 @@ test('타임라인을 끝까지 옮기거나 현재로 돌아가면 실시간 �
   assert.deepEqual(replay.selectedIds, [])
 })
 
-test('불러오기 전에 ?seq로 열면 받은 뒤 그 순번으로 간다. 마지막보다 크면 실시간 보드', async () => {
+test('불러오기 전에 ?seq로 열면 받은 뒤 그 순번으로 간다. 마지막보다 크면 마지막 순번 보드', async () => {
   serve({ events: EVENTS })
   const replay = replayFor()
   await replay.open(3)
   assert.equal(replay.past, 3)
   replay.reset()
   await replay.open(99)
-  assert.equal(replay.active, false)
+  assert.equal(replay.past, 5)
   assert.equal(replay.total, 5)
 })
 

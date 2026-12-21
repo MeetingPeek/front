@@ -139,16 +139,22 @@ body:has(.chat-app) { margin: 0; }
   pointer-events: none;
 }
 .workspace-board-open .conversation-panel {
-  flex: 0 0 clamp(306px, 26vw, 400px);
+  flex: 0 0 clamp(320px, 26vw, 400px); /* 프로토타입 aside 폭 */
   margin: 0;
   padding: 0;
   border-left: 1px solid var(--chat-line);
 }
 .workspace-board-open .conversation-composer { margin-bottom: 16px; }
+/* 회의 안: 화면 전체가 회의다(프로토타입 board()). 앱 헤더 바로 아래부터 시작한다. */
+.workspace-chat.workspace-meeting { padding-top: 0; }
 
-@container (max-width: 650px) {
+/* 도구 막대는 프로토타입처럼 캔버스가 아주 좁을 때(470px 이하)만 줄인다 */
+@container (max-width: 470px) {
   .workspace-canvas .tools { max-width: calc(100cqw - 30px); gap: 2px; overflow-x: auto; }
   .workspace-canvas .tools button { min-width: 34px; height: 36px; }
+}
+
+@container (max-width: 650px) {
   .workspace-canvas .count { display: none; }
   .workspace-canvas .empty { top: clamp(96px, 22cqw, 230px); font-size: 17px; }
 }
@@ -229,17 +235,20 @@ body:has(.chat-app) { margin: 0; }
 .conversation-panel .send-error { margin: 0 16px 6px; font-size: 13px; }
 .latest-message { align-self: center; margin-bottom: 8px; }
 .conversation-empty { min-height: 100%; display: grid; gap: 12px; justify-items: center; align-content: center; color: var(--chat-muted); }
-.conversation-empty .chat-icon {
-  width: 58px;
-  height: 58px;
-  padding: 13px;
-  background: #fff1bf;
-  border: 2px solid var(--chat-ink);
-  box-shadow: 3px 3px var(--chat-ink);
-  border-radius: 18px;
-  color: var(--chat-ink);
-  rotate: -7deg;
-}
+/* 첫 메시지 전 파란 친구와 종이비행기 (prototype-site/style.css의 .vignette, .scene, .ready, .flying) */
+.chat-app { --ink:#0a1831; --sky:#69bcf5; }
+.conversation-empty.vignette { gap: 15px; padding: 18px; text-align: center; word-break: keep-all; }
+.conversation-empty h3 { margin: 0; font-size: 16px; color: var(--chat-ink); }
+.chat-app .scene { display: block; width: min(154px, 100%); overflow: visible; }
+.chat-app :is(.buddy, .pupils, .airmail, .paws) { transition: transform .35s cubic-bezier(.2,1.45,.4,1), opacity .18s; transform-origin: 120px 130px; }
+.ready .airmail { transform: translate(22px,-10px) rotate(-12deg); }
+.ready .pupils { transform: translate(6px,-7px); }
+.ready .paws { transform: translateY(-15px); }
+.chat-app .flying { position: fixed; z-index: 12; pointer-events: none; animation: vanish .65s both; }
+.chat-app .flying .airmail { animation: launch .64s ease-in both; }
+@keyframes launch { from { transform: translate(22px,-10px) rotate(-12deg); } to { transform: translate(240px,-300px) rotate(-25deg); } }
+@keyframes vanish { 70% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .chat-app .scene * { transition: none !important; animation: none !important; } }
 
 .conversation-composer {
   display: flex;

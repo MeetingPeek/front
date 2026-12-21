@@ -12,6 +12,7 @@ import { boxFrom, hitBox, toggle } from './selection.js'
 import CanvasToolbar from './CanvasToolbar.vue'
 import CanvasElement from './CanvasElement.vue'
 import ReplayTimeline from '../replay/ReplayTimeline.vue'
+import MeetingMascot from '../replay/MeetingMascot.vue'
 import { describer, historyOf, restoredElement, useMeetingReplay } from '../replay/meetingReplay.js'
 import './canvas.css'
 import '../replay/replay.css'
@@ -58,6 +59,21 @@ const timeOf = at => new Date(at).toLocaleTimeString('ko-KR', { hour: '2-digit',
 const stamp = computed(() => (replay?.current ? timeOf(replay.current.at) : '시작'))
 const focusId = computed(() => (replay?.current?.el != null ? String(replay.current.el) : null))
 const scroller = ref(null)
+// 파란 친구 자세 (프로토타입 pose()): 실시간이면 졸고, 과거면 회중시계, 넘기는 동안은 그쪽을 본다.
+const playing = ref(false)
+const glance = ref(null)
+let glanceTimer = null
+watch(() => replay?.pos, (now, before) => {
+  if (!past.value || now === before || before == null) return
+  clearTimeout(glanceTimer)
+  glance.value = now > before ? 'right' : 'left'
+  glanceTimer = setTimeout(() => (glance.value = null), 380)
+})
+const pose = computed(() => {
+  if (!past.value) return 'sleep'
+  if (playing.value) return 'right'
+  return glance.value ?? 'watch'
+})
 const menu = ref(null) // 우클릭 메뉴 { x, y, ids, kind: 'past' | 'live' | 'history' }
 const tool = ref('select')
 // 고른 요소들(여러 개 선택). 크기 손잡이는 하나만 골랐을 때만 나온다.
@@ -469,6 +485,7 @@ const restoreSpot = computed(() => {
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  clearTimeout(glanceTimer)
   onPointerUp()
 })
 
@@ -635,10 +652,13 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
         :events="replay.events"
         :pos="replay.pos"
         :unit="replay.unit"
-        :describe="words.describe"
+        :describe="e => (e ? words.kind(e) : '시작')"
+        :live="!past"
+        @playing="value => (playing = value)"
         @update:pos="replay.seek"
         @update:unit="value => (replay.unit = value)"
       />
+      <MeetingMascot v-if="replay" :pose="pose" />
       <p v-if="past && replay.board.error" class="replay-error" role="alert">회의 기록이 맞지 않아요. 다시 불러와 주세요.</p>
     </div>
   </div>

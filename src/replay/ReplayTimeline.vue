@@ -4,7 +4,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { UNITS, position, step } from './events.js'
 
-const PLAY_MS = 1200
+const PLAY_MS = 1600 // prototype-site와 같은 재생 간격
 
 const props = defineProps({
   events: { type: Array, required: true },
@@ -12,10 +12,11 @@ const props = defineProps({
   unit: { type: String, default: 'event' },
   // 이벤트 하나를 "지호 메모 추가"처럼 읽는 함수. 없으면 시작 표시만 한다.
   describe: { type: Function, default: e => (e ? `순번 ${e.seq}` : '시작') },
-  // 마지막 순번에 있을 때 보이는 말. 예시 화면은 '현재', 실제 회의 복기는 '마지막 기록'.
-  endLabel: { type: String, default: '현재' },
+  // 실시간 보드인지. 실제 회의는 부모가 정한다(끝으로 옮겨도 "현재로 돌아가기"를 눌러야 실시간).
+  // 정하지 않으면(예시 화면) 마지막 순번을 실시간으로 본다.
+  live: { type: Boolean, default: undefined },
 })
-const emit = defineEmits(['update:pos', 'update:unit'])
+const emit = defineEmits(['update:pos', 'update:unit', 'playing'])
 
 const timer = ref(null)
 let ticking = null // 재생 중 내가 보낸 위치. 부모가 다른 곳으로 옮기면 재생을 멈춘다.
@@ -24,13 +25,13 @@ const total = computed(() => props.events.length)
 const current = computed(() => props.events[props.pos - 1] ?? null)
 const timeOf = at => new Date(at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
 const stamp = computed(() => (current.value ? timeOf(current.value.at) : '시작'))
-const label = computed(() => {
-  const where = position(props.events, props.unit, props.pos)
-  return `${where} · ${props.pos < total.value ? props.describe(current.value) : props.endLabel}`
-})
+const isLive = computed(() => props.live ?? props.pos >= total.value)
+// 프로토타입 paint(): 과거면 그 이벤트, 실시간이면 '현재'
+const label = computed(() => `${position(props.events, props.unit, props.pos)} · ${isLive.value ? '현재' : props.describe(current.value)}`)
 
 function stop() {
   clearInterval(timer.value)
+  if (timer.value) emit('playing', false)
   timer.value = null
   ticking = null
 }
@@ -44,11 +45,14 @@ function move(dir) {
   seek(step(props.events, props.unit, props.pos, dir))
 }
 
+// 프로토타입 play: 실시간이거나 끝이면 처음(1)부터, 아니면 다음 순번부터 한 칸씩
 function togglePlay() {
   if (timer.value) return stop()
-  let next = props.pos >= total.value ? 0 : props.pos
+  let next = isLive.value || props.pos >= total.value ? 1 : props.pos + 1
   ticking = next
   emit('update:pos', next)
+  if (next >= total.value) return
+  emit('playing', true)
   timer.value = setInterval(() => {
     next += 1
     ticking = next
