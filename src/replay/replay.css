@@ -1,6 +1,6 @@
 /* 회의 복기 화면. prototype-site/style.css의 .timeline, .scrubber, .stamp, .msg, .bubble을 옮겼습니다.
    보드 요소 모양은 canvas.css를 그대로 씁니다. */
-.replay{flex-direction:column;--line:#e1e5eb;--subtle:#f7f6f1}
+.replay{flex-direction:column}
 .replay-head{display:flex;align-items:baseline;gap:12px;height:56px;padding:0 20px;flex:none;border-bottom:1px solid var(--line);background:white}
 .replay-head h2{margin:0;font-size:18px}
 .replay small{font-size:12px;font-weight:500;color:var(--muted);letter-spacing:0}

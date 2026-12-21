@@ -1,0 +1,42 @@
+/* 화면 공통 디자인 토큰. 값은 prototype-site/style.css의 :root를 기준으로 합니다.
+   app.css, chat.css, canvas.css, auth.css가 각자 다시 선언하지 않고 여기서 가져다 씁니다.
+   반응형 기준은 한 곳으로 맞춥니다: 좁은 화면 @media (max-width: 760px). (CSS 변수는 미디어 쿼리에 쓸 수 없어 숫자로 적습니다.) */
+:root{
+  /* 색 */
+  --ink:#0a1831;--sun:#ffdf75;--sky:#69bcf5;--mint:#a8e7ca;--pink:#ffbdc7;--paper:#fffdf7;
+  --line:#e1e5eb;--line-strong:#c9d0da;--muted:#5d6879;--subtle:#f7f6f1;--hover:#eef1f5;
+  --danger:#d6455d;--danger-ink:#c2334c;--danger-bg:#fff6f7;--danger-line:#f0b8c1;
+  --badge:#ff5d73;--online:#2fbf71;--focus:#0865a4;
+  /* 테두리와 그림자 */
+  --edge:2px solid var(--ink);--logo-edge:1.5px solid var(--ink);
+  --shadow:3px 3px var(--ink);--shadow-modal:5px 5px var(--ink);
+  --backdrop:#07152e55;
+  --r-button:10px;--r-card:14px;--r-modal:20px;
+  /* 화면의 주 버튼(친구 추가, 새 회의, 멤버 초대, 위험 버튼)은 같은 높이와 안쪽 여백을 씁니다. */
+  --btn-h:38px;--btn-pad:7px 14px;--sun-hover:#ffe997;
+  /* 간격과 글꼴 */
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:20px;--s6:24px;--s8:32px;
+  --font:"Pretendard Variable","Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+}
+body{margin:0}
+
+/* 점 무늬 배경 (로그인, 캔버스) */
+.dots{background-color:var(--paper);background-image:radial-gradient(#c7ced4 1.05px,transparent 1.15px);background-size:21px 21px}
+
+/* 창(모달): 친구 추가, 프로필, 친구 삭제, 워크스페이스·회의 창이 같은 모양을 씁니다. */
+:is(.app-dialog,.chat-dialog){width:min(420px,calc(100vw - 36px));padding:var(--s6);border:var(--edge);border-radius:var(--r-modal);
+  box-shadow:var(--shadow-modal);color:inherit;background:white}
+:is(.app-dialog,.chat-dialog)::backdrop{background:var(--backdrop)}
+
+/* 위험한 동작(회원 탈퇴, 친구 삭제, 회의 삭제) 버튼 */
+.danger-button.danger-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--btn-h);padding:var(--btn-pad);
+  border:var(--edge);border-radius:var(--r-button);background:var(--danger);color:white;font:inherit;font-weight:700;white-space:nowrap;cursor:pointer;
+  transition:background .13s}
+.danger-button.danger-button:hover:enabled{background:var(--danger-ink);transform:none}
+.danger-button.danger-button:disabled{opacity:.6;cursor:default}
+
+/* 알림 토스트: 앱 틀(AppShell)이 한 곳에서만 띄웁니다. */
+.toast{position:fixed;z-index:50;left:50%;bottom:28px;translate:-50% 0;padding:10px 18px;border:var(--edge);border-radius:var(--r-card);
+  background:white;box-shadow:var(--shadow);color:var(--ink);font:600 15px/1.5 var(--font);letter-spacing:-.02em;animation:toast 2.6s ease both}
+@keyframes toast{0%{opacity:0;translate:-50% 10px}8%,85%{opacity:1;translate:-50% 0}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.toast{animation:none}}

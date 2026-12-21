@@ -1,45 +1,52 @@
-/* 로그인한 뒤 화면(헤더, 친구 목록 등). prototype-site/style.css에서 쓰는 부분을 옮기고 .app 아래로 묶었습니다. */
-body{margin:0}
-.app{--ink:#0a1831;--sun:#ffdf75;--sky:#69bcf5;--mint:#a8e7ca;--pink:#ffbdc7;--paper:#fffdf7;--edge:2px solid var(--ink);--shadow:3px 3px var(--ink);
-  --line:#e1e5eb;--line-strong:#c9d0da;--muted:#5d6879;--subtle:#f7f6f1;--hover:#eef1f5;
-  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:20px;--s6:24px;--s8:32px;
-  --font:"Pretendard Variable","Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
-  font:15px/1.5 var(--font);letter-spacing:-.02em;color:var(--ink);background:var(--paper)}
+/* 로그인한 뒤 화면의 공통 틀(헤더, 왼쪽 줄)과 친구 화면. prototype-site/style.css에서 쓰는 부분을 옮겼습니다.
+   색, 테두리, 그림자 같은 값은 tokens.css에 있습니다.
+   버튼·목록 줄 같은 넓은 규칙은 헤더, 친구 화면(.home), 친구 창(.app-dialog) 안에만 적용합니다.
+   워크스페이스·회의·캔버스는 이 틀 안에 들어가도 각자의 CSS(chat.css, meeting.css, canvas.css)를 그대로 씁니다. */
+.app{font:15px/1.5 var(--font);letter-spacing:-.02em;color:var(--ink);background:var(--paper)}
 .app *{box-sizing:border-box}
-.app :is(h2,h3,p){margin:0}.app h2{font-size:20px;letter-spacing:-.03em}.app h3{font-size:16px}
-/* 버튼, 입력칸은 글꼴만 물려받고 굵기는 아래 버튼 규칙이 정합니다. :where는 우선순위를 0으로 둡니다. */
-:where(.app) :where(button,input){font:inherit;letter-spacing:inherit;color:inherit}
-.app :where(button,.row,header,strong,main,nav,h3,.item,form,.split,.friendLink){display:flex;align-items:center;gap:10px}
-:where(.app) :is(button,.friendLink){cursor:pointer;border:0;background:transparent;padding:8px;justify-content:center;font-weight:700;border-radius:10px;
-  text-decoration:none;transition:background .13s,transform .13s}
-:where(.app) :is(button,.friendLink):hover{background:var(--hover);transform:translateY(-1px)}
-:where(.app) :is(button,.friendLink):active{transform:translateY(1px)}
-.app button:disabled{opacity:.6;cursor:default;transform:none}
+.app :is(h2,h3,p){margin:0}
+:where(.app) :where(button,input,textarea){font:inherit;letter-spacing:inherit;color:inherit}
+:where(.app) button{cursor:pointer}
 .app svg{flex:none}
-.app small{font-size:12px;font-weight:500;color:var(--muted);letter-spacing:0}
-.app .grow{flex:1;min-width:0}
-.app .primary{border:var(--edge);padding:var(--s2) var(--s4);background:var(--sun)}
-.app .outline{border:1px solid var(--line-strong);background:white;padding:var(--s2) var(--s4)}
-.app .outline:hover{border-color:var(--ink);background:white}
-.app .small{padding:4px 10px;font-size:13px;flex:none}
+
+/* 헤더·친구 화면·친구 창의 버튼과 줄 */
+:where(.app>header,.app .home,.app-dialog){
+  & h2{font-size:20px;letter-spacing:-.03em}
+  & h3{font-size:16px}
+  & :where(button,.row,h3,.item,form,.split,.friendLink,.brand){display:flex;align-items:center;gap:10px}
+  & :where(button,.friendLink){cursor:pointer;border:0;background:transparent;padding:8px;justify-content:center;font-weight:700;border-radius:var(--r-button);
+    text-decoration:none;transition:background .13s,transform .13s}
+  & :where(button,.friendLink):hover{background:var(--hover);transform:translateY(-1px)}
+  & :where(button,.friendLink):active{transform:translateY(1px)}
+  & button:disabled{opacity:.6;cursor:default;transform:none}
+  & small{font-size:12px;font-weight:500;color:var(--muted);letter-spacing:0}
+  & .grow{flex:1;min-width:0}
+  & .primary{border:var(--edge);padding:var(--s2) var(--s4);background:var(--sun)}
+  & .outline{border:1px solid var(--line-strong);background:white;padding:var(--s2) var(--s4)}
+  & .outline:hover{border-color:var(--ink);background:white}
+  & .small{padding:4px 10px;font-size:13px;flex:none}
+}
 .app .yellow{background:var(--sun)}.app .blue{background:var(--sky)}
 
 /* 헤더 */
-.app>header{height:64px;padding:0 var(--s6) 0 var(--s4);border-bottom:1px solid var(--line);background:white}
-.app strong{font:800 22px/1 var(--font);letter-spacing:-.04em}
-.app strong img{width:36px;border:1.5px solid var(--ink);border-radius:10px}
+.app>header{display:flex;align-items:center;gap:10px;height:64px;padding:0 var(--s6) 0 var(--s4);border-bottom:1px solid var(--line);background:white}
+.app .brand{color:var(--ink);text-decoration:none;font:800 22px/1 var(--font);letter-spacing:-.04em}
+.app .brand img{width:36px;border:var(--logo-edge);border-radius:var(--r-button)}
 .app .avatar{display:inline-grid;place-items:center;font-size:11px;font-style:normal;font-weight:700;width:32px;height:32px;border:1.5px solid var(--ink);border-radius:50%;flex:none}
 .app .friendLink{position:relative;margin-right:var(--s2);color:var(--ink)}
-.app .badge{position:absolute;top:2px;left:22px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#ff5d73;color:white;font-size:11px;font-weight:800;
+.app .friendLink.current{background:var(--hover)}
+.app .badge{position:absolute;top:2px;left:22px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--badge);color:white;font-size:11px;font-weight:800;
   line-height:17px;text-align:center;border:1.5px solid white}
+.app>header :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 
 /* 본문: 왼쪽 워크스페이스 줄과 가운데 내용 */
-.app main{height:calc(100dvh - 64px);align-items:stretch;gap:0}
+.app>main{display:flex;height:calc(100dvh - 64px);align-items:stretch;gap:0}
 .app .home{flex:1;min-width:0;display:flex;flex-direction:column;padding:var(--s8) clamp(var(--s6),4vw,56px) 0;overflow:auto;background:white}
-.app .home .row,.app .item,.app dialog .row{justify-content:space-between}
+.app .home .row,.app .item,.app-dialog .row{justify-content:space-between}
 .app .home>.row>h2{margin-right:auto}
 .app .split{align-items:stretch;min-height:0;flex:1}
-.app .content{flex:1;display:flex;flex-direction:column;overflow:auto;padding:var(--s6) var(--s8) var(--s6) 0}
+/* 프로토타입의 오른쪽 여백(32px)은 옆 멤버 목록 자리였습니다. 친구 화면엔 옆 목록이 없어서, 목록 오른쪽 끝을 '친구 추가' 버튼 끝에 맞춥니다. */
+.app .content{flex:1;display:flex;flex-direction:column;overflow:auto;padding:var(--s6) 0}
 
 /* 목록 줄 */
 .app .item{padding:var(--s2);border-bottom:1px solid var(--line);gap:var(--s2)}
@@ -54,13 +61,14 @@ body{margin:0}
 .app .friend-row .state{margin-inline-start:4px}
 .app .friend-chat-button{gap:5px;white-space:nowrap}
 .app .friend-chat-button .chat-icon{width:16px;height:16px}
+.app .friends-loading{margin:var(--s4) 0;color:var(--muted);font-size:14px}
 
 /* 친구 검색 */
 #friend-search{flex:none;align-self:flex-start;width:min(330px,100%);padding:var(--s2) var(--s3);border:1px solid var(--line-strong);border-radius:12px;background:white;margin-bottom:var(--s2)}
 #friend-search:focus{outline:0;border-color:var(--ink)}
 .app .search-result{margin:auto;width:100%}
 
-/* 그림과 안내 */
+/* 그림과 안내 (친구 화면, 채팅의 첫 메시지 안내가 같이 씁니다) */
 .app .vignette{display:grid;justify-items:center;text-align:center;gap:15px;margin:auto;padding:18px;word-break:keep-all}
 .app .vignette h3{justify-content:center}
 .app .scene{display:block;width:min(200px,100%);overflow:visible}
@@ -68,7 +76,11 @@ body{margin:0}
 .app .search :is(.pupils,.glass){animation:look-around 2.7s ease-in-out infinite}
 @keyframes look-around{0%,100%{translate:-9px 0}50%{translate:8px 0}}
 
-/* 친구가 없을 때: 친구 추가 버튼에 올리면 웃는 얼굴 */
+/* 친구 추가: 다른 화면의 주 버튼(새 회의 등)과 같은 크기, 같은 hover */
+.app .home .add-friend{flex:none;gap:var(--s2);min-height:var(--btn-h);padding:var(--btn-pad)}
+.app .home .add-friend:hover:enabled{background:var(--sun-hover);transform:none}
+
+/* 친구가 없을 때: 친구 추가 버튼에 올리면 웃는 얼굴 (친구가 있으면 그림이 없어 버튼도 튀지 않게 둡니다) */
 .app .home:has(.friend-empty) .content{padding:0}
 .app .friend-empty{position:relative;margin:auto;text-align:center;padding:12px 0 clamp(16px,8vh,80px)}
 .app .friend-empty svg{display:block;width:clamp(152px,31vh,252px);max-width:100%;margin:auto}
@@ -81,7 +93,7 @@ body{margin:0}
 .app :is(.friend-sad,.friend-smile,.friend-joy){transition:opacity .15s ease,transform .24s ease}
 .app :is(.friend-smile,.friend-joy){opacity:0;transform:scale(.5);transform-origin:130px 120px}
 .app .friend-joy{transform-origin:130px 84px}
-.app .home:has(.add-friend:is(:hover,:focus-visible,:active)){
+.app .home:has(.friend-empty):has(.add-friend:is(:hover,:focus-visible,:active)){
   .friend-head,.friend-face{transform:none}
   .friend-gaze{transform:translate(4px,-19px)}
   .friend-sad{opacity:0}
@@ -90,39 +102,31 @@ body{margin:0}
   .add-friend{background:var(--sun);box-shadow:var(--shadow)}
 }
 
-/* 창(친구 추가, 프로필) */
-.app dialog{width:min(94%,430px);padding:24px;border:var(--edge);box-shadow:5px 5px;border-radius:20px;color:inherit;background:white}
-.app dialog::backdrop{background:#07152e55}
-.app dialog .row,.app dialog p,.app dialog .outline{margin-bottom:var(--s4)}
-.app dialog form{margin:var(--s3) 0;border:1px solid var(--line-strong);border-radius:14px;padding:var(--s1) var(--s1) var(--s1) var(--s2);background:white;transition:border-color .13s}
-.app dialog form:focus-within{border-color:var(--ink)}
-.app dialog form input{padding:var(--s2) var(--s1);outline:0;min-width:0;flex:1;border:0}
-.app dialog form .primary{padding:var(--s2);flex:none}
-.app dialog .find-result:not(:empty){margin-top:var(--s3)}.app dialog .find-result p{margin:0;color:#c2334c;font-size:13px;font-weight:600}
-.app dialog form:has([aria-invalid=true]){border-color:#d6455d;background:#fff6f7}
-.app dialog form:has([aria-invalid=true]) input{background:transparent}
-
-/* 알림 */
-.app .toast{position:fixed;z-index:50;left:50%;bottom:28px;translate:-50% 0;padding:10px 18px;border:var(--edge);border-radius:14px;background:white;box-shadow:var(--shadow);font-weight:600;animation:toast 2.6s ease both}
-@keyframes toast{0%{opacity:0;translate:-50% 10px}8%,85%{opacity:1;translate:-50% 0}100%{opacity:0}}
+/* 창(친구 추가, 프로필, 친구 삭제). 창의 틀은 tokens.css의 .app-dialog */
+.app-dialog .row,.app-dialog p,.app-dialog .outline{margin-bottom:var(--s4)}
+.app-dialog form{margin:var(--s3) 0;border:1px solid var(--line-strong);border-radius:var(--r-card);padding:var(--s1) var(--s1) var(--s1) var(--s2);background:white;transition:border-color .13s}
+.app-dialog form:focus-within{border-color:var(--ink)}
+.app-dialog form input{padding:var(--s2) var(--s1);outline:0;min-width:0;flex:1;border:0}
+.app-dialog form .primary{padding:var(--s2);flex:none}
+.app-dialog .find-result:not(:empty){margin-top:var(--s3)}.app-dialog .find-result p{margin:0;color:var(--danger-ink);font-size:13px;font-weight:600}
+.app-dialog form:has([aria-invalid=true]){border-color:var(--danger);background:var(--danger-bg)}
+.app-dialog form:has([aria-invalid=true]) input{background:transparent}
+.app-dialog .withdraw-link{display:block;margin:0 auto;padding:var(--s1) var(--s2);font-size:13px;color:var(--muted);text-decoration:underline}
+.app-dialog .withdraw{padding:var(--s4);border:1px solid var(--danger-line);border-radius:var(--r-card);background:var(--danger-bg)}
+.app-dialog .withdraw p{margin:0 0 var(--s3);font-size:14px;line-height:1.5}
+.app-dialog .withdraw .withdraw-error{color:var(--danger-ink);font-weight:600}
+.app-dialog .withdraw .row{justify-content:flex-end;gap:var(--s2);margin:0}
+.app-dialog .withdraw .outline{margin:0}
 
 @media (prefers-reduced-motion:reduce){
-  .app .toast,.app .scene *,.app .friend-empty svg *{transition:none!important;animation:none!important}
+  .app .scene *,.app .friend-empty svg *{transition:none!important;animation:none!important}
 }
-@media(max-width:740px){
-  .app>header{padding:0 8px;height:56px;gap:0}.app strong{font-size:19px;gap:4px}.app strong img{width:33px}
-  .app .friendLink{margin:0;font-size:0;gap:0}.app header .profile{font-size:0;gap:0}
-  .app main{height:calc(100dvh - 56px)}
+@media(max-width:760px){
+  .app>header{padding:0 8px;height:56px;gap:0}.app .brand{font-size:19px;gap:4px}.app .brand img{width:33px}
+  .app .friendLink{margin:0;font-size:0;gap:0}.app>header .profile{font-size:0;gap:0}
+  .app>main{height:calc(100dvh - 56px)}
   .app .home{padding:var(--s4) var(--s3) 0}
   .app .friend-row .grow{padding-inline:var(--s2)}
   .app .friend-row small.state{display:none}
   .app .split{display:block;overflow:auto}.app .content{padding-right:0}.app .item{gap:0}.app .item small{display:none}
 }
-.app dialog .withdraw-link{display:block;margin:0 auto;padding:var(--s1) var(--s2);font-size:13px;color:var(--muted);text-decoration:underline}
-.app dialog .withdraw{padding:var(--s4);border:1px solid #f0b8c1;border-radius:14px;background:#fff6f7}
-.app dialog .withdraw p{margin:0 0 var(--s3);font-size:14px;line-height:1.5}
-.app dialog .withdraw .withdraw-error{color:#c2334c;font-weight:600}
-.app dialog .withdraw .row{justify-content:flex-end;gap:var(--s2);margin:0}
-.app dialog .withdraw .outline{margin:0}
-.app .danger{border:var(--edge);padding:var(--s2) var(--s4);background:#d6455d;color:white}
-.app .danger:hover{background:#c2334c}

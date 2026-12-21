@@ -140,7 +140,7 @@ onBeforeUnmount(() => { active = false })
         <p v-if="submitError" class="dialog-error" role="alert">{{ submitError }}</p>
         <div class="dialog-actions">
           <button type="button" class="chat-outline" :disabled="busy" @click="dialog.close()">취소</button>
-          <button v-if="action === 'delete'" class="chat-primary meeting-delete-button" :disabled="busy">삭제</button>
+          <button v-if="action === 'delete'" class="danger-button" :disabled="busy">삭제</button>
           <button v-else class="chat-primary" :disabled="busy || !editedTitle || (action === 'rename' && editedTitle === selected?.title)">
             {{ action === 'create' ? '만들기' : '저장' }}
           </button>

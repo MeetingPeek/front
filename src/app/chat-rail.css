@@ -6,12 +6,12 @@
   gap: 12px;
   padding: 16px 6px 20px;
   overflow: auto;
-  background: #f7f6f1;
-  border-right: 1px solid #e1e5eb;
+  background: var(--subtle);
+  border-right: 1px solid var(--line);
 }
 
 .rail-group { display: grid; justify-items: center; gap: 12px; }
-.rail-group + .rail-group { border-top: 1px solid #c9d0da; padding-top: 12px; }
+.rail-group + .rail-group { border-top: 1px solid var(--line-strong); padding-top: 12px; }
 
 .workspace-rail .workspace-tile {
   flex: none;
@@ -19,28 +19,31 @@
   place-items: center;
   width: 44px;
   height: 44px;
-  border: 2px solid #0a1831;
+  padding: 0;
+  border: var(--edge);
   border-radius: 14px;
-  color: #0a1831;
+  color: var(--ink);
+  font: inherit;
   font-weight: 800;
   text-decoration: none;
+  cursor: pointer;
   transition: translate .12s;
 }
 
 .workspace-tile:hover { translate: 0 -2px; }
-.workspace-tile:focus-visible { outline: 2px solid #0865a4; outline-offset: 2px; }
-.workspace-tile.selected { box-shadow: 3px 3px #0a1831; }
-.tile-sun { background: #ffdf75; }
-.tile-sky { background: #93cef7; }
-.tile-mint { background: #a8e7ca; }
-.tile-pink { background: #ffbdc7; }
-.workspace-rail .tile-add { background: white; border: 1px dashed #c9d0da; color: #5d6879; }
-.workspace-rail .direct-tile { position: relative; background: #ffdf75; border-radius: 50%; font-size: 12px; }
+.workspace-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.workspace-tile.selected { box-shadow: var(--shadow); }
+.tile-sun { background: var(--sun); }
+.tile-sky { background: var(--sky); }
+.tile-mint { background: var(--mint); }
+.tile-pink { background: var(--pink); }
+.workspace-rail .tile-add { background: white; border: 1px dashed var(--line-strong); color: var(--muted); }
+.workspace-rail .direct-tile { position: relative; background: var(--sun); border-radius: 50%; font-size: 12px; }
 /* 1:1 채팅 안 읽은 메시지 수 */
 .rail-badge { position: absolute; top: -6px; right: -8px; min-width: 20px; height: 20px; padding: 0 5px; display: grid; place-items: center;
-  border: 2px solid #f7f6f1; border-radius: 10px; background: #ff5d73; color: white; font-size: 11px; font-weight: 800; line-height: 1; }
+  border: 2px solid var(--subtle); border-radius: 10px; background: var(--badge); color: white; font-size: 11px; font-weight: 800; line-height: 1; }
 
-@media (max-width: 740px) {
+@media (max-width: 760px) {
   .workspace-rail { flex-basis: 54px; }
   .workspace-rail .workspace-tile { width: 36px; height: 36px; }
   .workspace-rail .workspace-tile:not(.direct-tile) { border-radius: 10px; }
