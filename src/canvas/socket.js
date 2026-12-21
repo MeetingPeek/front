@@ -20,6 +20,9 @@ export function openMeetingSocket({ token, meetingId, onConnect, onClose, onEven
     connectHeaders: { Authorization: 'Bearer ' + token },
     connectionTimeout: 8000,
     reconnectDelay: 3000,
+    // 접속 상태(back docs/workspace-presence.md): 네트워크가 끊겨도 서버가 알아차리도록 하트비트를 주고받는다.
+    heartbeatIncoming: 10000,
+    heartbeatOutgoing: 10000,
     onConnect() {
       // 응답 채널을 먼저 구독해야 다시 보낸 편집의 응답을 놓치지 않는다.
       client.subscribe('/user/queue/errors', json(onError))

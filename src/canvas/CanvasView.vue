@@ -9,6 +9,7 @@ import { arrowHead, isWriting, textStyle } from './render.js'
 import { TOOL_BY_KEY } from './tools.js'
 import { handlesFor, resizeChanges } from './geometry.js'
 import { boxFrom, hitBox, toggle } from './selection.js'
+import { centerOn, contentBox, panBy, toWorld, wheelFactor, zoomAt } from './camera.js'
 import CanvasToolbar from './CanvasToolbar.vue'
 import CanvasElement from './CanvasElement.vue'
 import ReplayTimeline from '../replay/ReplayTimeline.vue'
@@ -17,7 +18,6 @@ import { describer, historyOf, restoredElement, useMeetingReplay } from '../repl
 import './canvas.css'
 import '../replay/replay.css'
 
-const BOARD = { width: 2000, height: 1200 }
 // 기본 크기. 메모는 프로토타입 카드 비율을 따릅니다.
 const SIZE = {
   memo: { width: 176, height: 156 },
@@ -58,7 +58,28 @@ const words = computed(() => describer(replay?.events ?? [], nameOf))
 const timeOf = at => new Date(at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
 const stamp = computed(() => (replay?.current ? timeOf(replay.current.at) : '시작'))
 const focusId = computed(() => (replay?.current?.el != null ? String(replay.current.el) : null))
-const scroller = ref(null)
+// 캔버스 영역. 보드는 경계 없이 이 안에서 옮기고 확대한다(camera.js).
+const viewport = ref(null)
+const cam = ref({ x: 0, y: 0, z: 1 })
+// 사용자가 화면을 만지기 전까지만, 요소가 처음 보이면 그곳을 가운데로 맞춘다.
+let touched = false
+let framed = false
+function frame() {
+  if (touched || framed || !viewport.value) return
+  const box = contentBox(shown.value)
+  const r = viewport.value.getBoundingClientRect()
+  cam.value = centerOn(box, r.width, r.height)
+  if (box) framed = true
+}
+const boardStyle = computed(() => ({
+  transform: `translate(${cam.value.x}px, ${cam.value.y}px) scale(${cam.value.z})`,
+  '--z': cam.value.z,
+}))
+// 점 무늬도 보드와 같이 움직이고 커진다.
+const dotsStyle = computed(() => ({
+  backgroundPosition: `${cam.value.x}px ${cam.value.y}px`,
+  backgroundSize: `${21 * cam.value.z}px ${21 * cam.value.z}px`,
+}))
 // 파란 친구 자세 (프로토타입 pose()): 실시간이면 졸고, 과거면 회중시계, 넘기는 동안은 그쪽을 본다.
 const playing = ref(false)
 const glance = ref(null)
@@ -125,8 +146,8 @@ const handles = computed(() => {
 // 글자 요소의 모양. 속성표의 값(색 이름, 글씨 크기, 정렬)을 CSS로 옮긴다.
 // 메모, 텍스트에 속성을 더하면 여기에도 한 줄 더한다.
 function toBoard(e) {
-  const r = board.value.getBoundingClientRect()
-  return { x: e.clientX - r.left, y: e.clientY - r.top }
+  const r = viewport.value.getBoundingClientRect()
+  return toWorld(cam.value, e.clientX - r.left, e.clientY - r.top)
 }
 
 function hitId(target) {
@@ -175,15 +196,12 @@ function onEditorKeydown(e) {
 
 // --- 포인터 ---
 
-// 빈 곳을 끌면 화면을 옮긴다(프로토타입 단축키 도움말 "빈 곳 드래그, 휠: 화면 이동"). 휠은 스크롤이 그대로 맡는다.
+// 빈 곳을 끌면 화면을 옮긴다(프로토타입 단축키 도움말 "빈 곳 드래그, 휠: 화면 이동"). 끝이 없다.
 const pan = ref(null)
 function startPan(e) {
-  const box = scroller.value
-  if (!box) return
-  pan.value = { x: e.clientX, y: e.clientY, left: box.scrollLeft, top: box.scrollTop }
+  pan.value = { x: e.clientX, y: e.clientY, cam: cam.value }
   const move = m => {
-    box.scrollLeft = pan.value.left - (m.clientX - pan.value.x)
-    box.scrollTop = pan.value.top - (m.clientY - pan.value.y)
+    cam.value = panBy(pan.value.cam, m.clientX - pan.value.x, m.clientY - pan.value.y)
   }
   const up = () => {
     pan.value = null
@@ -221,9 +239,27 @@ function startMarquee(e) {
 
 const adding = e => e.ctrlKey || e.metaKey || e.shiftKey
 
+// 휠: 화면 이동. Ctrl(맥은 Cmd) + 휠, 트랙패드 핀치: 마우스 위치를 기준으로 확대·축소.
+function onWheel(e) {
+  if (e.target.closest?.('.el-pop')) return // 변경 이력 목록은 그 안에서 스크롤한다
+  e.preventDefault()
+  touched = true
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? viewport.value.clientHeight : 1
+  if (e.ctrlKey || e.metaKey) {
+    const r = viewport.value.getBoundingClientRect()
+    cam.value = zoomAt(cam.value, e.clientX - r.left, e.clientY - r.top, wheelFactor(e.deltaY * unit))
+    return
+  }
+  // Shift + 휠은 가로로 옮긴다(마우스 휠처럼 deltaX가 없을 때).
+  const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX
+  const dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY
+  cam.value = panBy(cam.value, -dx * unit, -dy * unit)
+}
+
 function onPointerDown(e) {
   if (e.button !== 0 || e.target.closest('textarea, button')) return
   e.preventDefault()
+  touched = true
   menu.value = null
   // 과거 보드: 요소를 고르기만 한다(가져오기 버튼과 우클릭 메뉴용). 빈 곳은 화면 이동, Shift면 범위 선택.
   if (past.value) {
@@ -298,13 +334,13 @@ function onPointerMove(e) {
   const r = resize.value
   if (r) {
     const el = els.value[rid(r.id)]
-    if (el) r.changes = resizeChanges(el, r.handle, e.clientX - r.startX, e.clientY - r.startY)
+    if (el) r.changes = resizeChanges(el, r.handle, (e.clientX - r.startX) / cam.value.z, (e.clientY - r.startY) / cam.value.z)
     return
   }
   const d = drag.value
   if (d) {
-    d.dx = e.clientX - d.startX
-    d.dy = e.clientY - d.startY
+    d.dx = (e.clientX - d.startX) / cam.value.z
+    d.dy = (e.clientY - d.startY) / cam.value.z
     if (Math.abs(d.dx) + Math.abs(d.dy) > 2) d.moved = true
     return
   }
@@ -340,7 +376,7 @@ function onPointerUp() {
       commit({
         kind: 'update',
         id: rid(id),
-        changes: { x: Math.max(0, Math.round(el.x + d.dx)), y: Math.max(0, Math.round(el.y + d.dy)) },
+        changes: { x: Math.round(el.x + d.dx), y: Math.round(el.y + d.dy) },
       })
     }
   }
@@ -484,7 +520,11 @@ const restoreSpot = computed(() => {
   return el ? { left: el.x + (el.width ?? 0) + 'px', top: el.y + 'px' } : null
 })
 
-onMounted(() => window.addEventListener('keydown', onKeydown))
+watch(() => shown.value.length, frame)
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  frame()
+})
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   clearTimeout(glanceTimer)
@@ -505,6 +545,7 @@ const KEYS_HELP = [
   ['Esc', '선택 해제'],
   ['Shift + Enter', '메모 줄바꿈'],
   ['빈 곳 드래그, 휠', '화면 이동'],
+  ['Ctrl + 휠', '확대, 축소'],
 ]
 // '+', '/', ','는 키가 아니라 이음 기호로 그린다.
 const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.test(w) }))
@@ -512,7 +553,7 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
 
 <template>
   <div class="canvas-page" :class="{ replay: replay }">
-    <div class="canvas dots">
+    <div class="canvas dots" :style="dotsStyle">
       <div class="keys">
         <button type="button" aria-label="단축키 도움말" aria-describedby="keys-list">?</button>
         <dl id="keys-list" role="tooltip">
@@ -543,18 +584,17 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
         </div>
       </details>
 
-      <div ref="scroller" class="scroller" :class="{ panning: pan }">
-        <div
-          ref="board"
-          class="board"
-          :class="past ? 'locked' : `tool-${tool}`"
-          :style="{ width: BOARD.width + 'px', height: BOARD.height + 'px' }"
-          @pointerdown="onPointerDown"
-          @pointermove="onBoardPointerMove"
-          @dblclick="onDoubleClick"
-          @contextmenu="onContextMenu"
-        >
-          <p v-if="!past && !list.length && !editing" class="empty">메모나 펜으로 회의를 시작해 보세요.</p>
+      <div
+        ref="viewport"
+        class="viewport"
+        :class="[past ? 'locked' : `tool-${tool}`, { panning: pan }]"
+        @pointerdown="onPointerDown"
+        @pointermove="onBoardPointerMove"
+        @dblclick="onDoubleClick"
+        @contextmenu="onContextMenu"
+        @wheel="onWheel"
+      >
+        <div ref="board" class="board" :style="boardStyle">
 
           <!-- 모든 요소를 order 순서대로 그린다. 나중에 만든 것이 위에 온다. -->
           <CanvasElement
@@ -601,7 +641,7 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
 
           <div v-if="marquee" class="marquee" :style="{ left: marquee.x + 'px', top: marquee.y + 'px', width: marquee.width + 'px', height: marquee.height + 'px' }" />
 
-          <svg v-if="!past" class="draft" :width="BOARD.width" :height="BOARD.height">
+          <svg v-if="!past" class="draft" width="1" height="1">
             <rect v-if="draftBox && draft.type === 'rect'" v-bind="draftBox" rx="10" />
             <ellipse
               v-else-if="draftBox && draft.type === 'ellipse'"
@@ -650,6 +690,7 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
           />
         </div>
       </div>
+      <p v-if="!past && !list.length && !editing" class="empty">메모나 펜으로 회의를 시작해 보세요.</p>
 
       <!-- 복기 타임라인: 회의 보드 아래에 늘 있다. 끝이면 "N/N · 현재" -->
       <p v-if="replay?.error" class="replay-error timeline-error" role="alert">

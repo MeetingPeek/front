@@ -7,7 +7,7 @@
 .replay-body{flex:1;display:flex;min-height:0}
 
 /* 보드: 과거 시점은 읽기 전용이라 포인터 조작이 없다 */
-.replay .board.locked,.replay .board.locked .el{cursor:default}
+.replay .viewport.locked,.replay .viewport.locked .el{cursor:default}
 .replay .el.focus:is(.memo,.text){outline:4px solid var(--sun);outline-offset:7px}
 .replay .el.focus .ink,.replay .el.focus .shape{stroke:#e0a800;stroke-width:7}
 .replay .empty{left:50%}
