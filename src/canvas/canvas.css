@@ -151,3 +151,27 @@ textarea.editor.text{font-weight:800;background:rgb(255 255 255/.7)}
 
 /* 전체화면: 캔버스만 화면을 채우는 경우(회의가 아닌 캔버스). 회의는 채팅까지 담은 상자가 채운다(chat.css). */
 .canvas-page.fullscreen-own{position:fixed;inset:0;z-index:50;background:var(--paper)}
+
+/* 색 막대: 고른 요소의 배경·글자색. 도구 막대 바로 아래 가운데, 같은 모양(테두리·그림자) */
+.style-bar{position:absolute;z-index:3;top:82px;left:50%;translate:-50% 0;display:flex;align-items:center;gap:8px;padding:5px 10px;
+  max-width:calc(100% - 24px);overflow-x:auto;white-space:nowrap;border:var(--edge);box-shadow:var(--shadow);background:white;border-radius:13px}
+.style-bar .swatches{display:flex;align-items:center;gap:4px}
+.style-bar .swatch-label{margin-right:2px;font-size:12px;font-weight:700;color:var(--muted)}
+.style-sep{width:1px;height:22px;background:var(--line-strong)}
+.canvas-page .style-bar .swatch{flex:none;width:24px;height:24px;min-width:0;padding:0;border:1.5px solid var(--line-strong);border-radius:50%;
+  background:var(--c);transition:transform .12s}
+.canvas-page .style-bar .swatch:hover{transform:scale(1.12);background:var(--c)}
+.canvas-page .style-bar .swatch[aria-pressed="true"]{border:2px solid var(--ink);outline:2px solid var(--sun);outline-offset:1px}
+.canvas-page .style-bar .swatch:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+/* 배경 없음: 흰 원에 빨간 사선 */
+.canvas-page .style-bar .swatch.c-none{background:linear-gradient(135deg,transparent 45%,var(--danger) 45% 55%,transparent 55%),white}
+/* 글자색: 밝은 바탕에 그 색 "가". 흰 글자는 어두운 바탕에, 연한 색은 테두리를 둘러 보이게 한다 */
+.canvas-page .style-bar .swatch.letter{background:var(--paper);color:var(--c);font-size:13px;font-weight:900;line-height:1;
+  -webkit-text-stroke:.6px rgb(10 24 49/.55)}
+.canvas-page .style-bar .swatch.letter.c-ink{-webkit-text-stroke:0}
+.canvas-page .style-bar .swatch.letter.c-white{background:var(--ink);-webkit-text-stroke:0}
+.canvas-page .style-bar .swatch.letter:hover{background:var(--paper)}
+.canvas-page .style-bar .swatch.letter.c-white:hover{background:var(--ink)}
+/* 색 막대가 떠 있으면 실시간 안내는 그 아래로 */
+.canvas:has(.style-bar) .live-notice{top:136px}
+@media (prefers-reduced-motion:reduce){.canvas-page .style-bar .swatch{transition:none}}
