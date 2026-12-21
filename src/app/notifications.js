@@ -5,7 +5,7 @@ import { apiUrl } from '../http.js'
 import { useAuthStore } from '../auth/store.js'
 import { useFriendStore } from '../friend/store.js'
 import { useInviteStore } from '../chat/invites.js'
-import { useDirectChatStore } from '../chat/direct.js'
+import { directChatName, useDirectChatStore } from '../chat/direct.js'
 
 // 로그인한 동안 열어 두는 개인 알림 연결. 어느 화면에 있든 친구 알림과 워크스페이스 초대 알림을 받습니다.
 // 큐와 이벤트 형식은 back docs/friend.md, docs/chatroom-invites.md 기준입니다.
@@ -20,6 +20,9 @@ export function openNotificationSocket({ token, onConnect, onFriendEvent, onRoom
     connectHeaders: { Authorization: 'Bearer ' + token },
     connectionTimeout: 8000,
     reconnectDelay: 3000,
+    // 접속 상태(back docs/workspace-presence.md): 네트워크가 끊겨도 서버가 알아차리도록 하트비트를 주고받는다.
+    heartbeatIncoming: 10000,
+    heartbeatOutgoing: 10000,
     onConnect() {
       client.subscribe(FRIEND_QUEUE, frame => onFriendEvent(JSON.parse(frame.body)))
       client.subscribe(ROOM_QUEUE, frame => onRoomEvent(JSON.parse(frame.body)))
@@ -32,7 +35,14 @@ export function openNotificationSocket({ token, onConnect, onFriendEvent, onRoom
     },
   })
   client.activate()
-  return { close: () => client.deactivate({ force: true }) }
+  return {
+    close: () => client.deactivate({ force: true }),
+    // 연결된 동안에만 부른다. 구독을 끊는 함수를 돌려준다.
+    subscribe(destination, onMessage) {
+      const sub = client.subscribe(destination, frame => onMessage(JSON.parse(frame.body)))
+      return () => sub.unsubscribe()
+    },
+  }
 }
 
 // 친구 알림 문구. 수락 알림에는 이름이 없어서, 다시 불러온 친구 목록에서 상대를 찾습니다.
@@ -60,6 +70,7 @@ export const useNotificationStore = defineStore('notification', () => {
   const toast = ref(null) // { text, key }
   const connected = ref(false)
   const listeners = new Set()
+  const topics = new Set() // 화면이 원하는 방 토픽 { destination, onMessage, onSubscribed, stop }
   let socket = null
   let toastTimer
   let toastKey = 0
@@ -91,6 +102,16 @@ export const useNotificationStore = defineStore('notification', () => {
       await direct.load().catch(() => {})
       return
     }
+    // 1:1 새 메시지 (back docs/direct-chat.md). 그 방을 보고 있지 않으면 알림을 띄운다.
+    if (event.type === 'DIRECT_MESSAGE_RECEIVED') {
+      const chat = await direct.receive(event).catch(() => null)
+      if (chat && direct.viewing !== event.chatroomId) showToast(`${directChatName(chat)}: ${event.content}`)
+      return
+    }
+    if (event.type === 'DIRECT_CHAT_READ') {
+      direct.readElsewhere(event)
+      return
+    }
     if (event.type === 'INVITE_RECEIVED') {
       await invites.load().catch(() => {})
       showToast(inviteToast(event, invites.received))
@@ -104,6 +125,25 @@ export const useNotificationStore = defineStore('notification', () => {
     for (const listener of listeners) listener(event)
   }
 
+  function subscribeTopic(topic) {
+    if (!connected.value || !socket?.subscribe) return
+    topic.stop?.()
+    topic.stop = socket.subscribe(topic.destination, topic.onMessage)
+    // 구독한 뒤에 목록을 불러야 그사이 바뀐 것을 놓치지 않는다. 재연결해도 다시 부른다.
+    topic.onSubscribed?.()
+  }
+
+  // 이 연결 위에서 토픽을 구독한다(워크스페이스 접속 상태 등). 연결이 다시 붙으면 다시 구독한다. 해제 함수를 돌려준다.
+  function watchTopic(destination, onMessage, onSubscribed) {
+    const topic = { destination, onMessage, onSubscribed, stop: null }
+    topics.add(topic)
+    subscribeTopic(topic)
+    return () => {
+      topics.delete(topic)
+      topic.stop?.()
+    }
+  }
+
   // 워크스페이스 화면처럼 방 알림(MEMBER_JOINED 등)에 반응하고 싶은 곳이 씁니다. 해제 함수를 돌려줍니다.
   function onRoom(listener) {
     listeners.add(listener)
@@ -114,6 +154,7 @@ export const useNotificationStore = defineStore('notification', () => {
     socket?.close()
     socket = null
     connected.value = false
+    for (const topic of topics) topic.stop = null
   }
 
   // 앱 시작 때 한 번 부릅니다. 로그인하면 열고, 로그아웃하거나 계정이 바뀌면 닫습니다.
@@ -126,6 +167,10 @@ export const useNotificationStore = defineStore('notification', () => {
         onConnect() {
           connected.value = true
           refreshAll()
+          for (const topic of topics) {
+            topic.stop = null // 끊긴 연결의 구독은 이미 없다
+            subscribeTopic(topic)
+          }
         },
         onFriendEvent,
         onRoomEvent,
@@ -133,5 +178,5 @@ export const useNotificationStore = defineStore('notification', () => {
     }, { immediate: true })
   }
 
-  return { toast, connected, badgeCount, showToast, onRoom, start, close, onFriendEvent, onRoomEvent }
+  return { toast, connected, badgeCount, showToast, onRoom, watchTopic, start, close, onFriendEvent, onRoomEvent }
 })

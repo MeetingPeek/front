@@ -8,6 +8,9 @@ export const createRoom = (token, name) => request(root, { token, method: 'POST'
 export const listMembers = (token, roomId) => request(root + '/' + roomId + '/member', { token })
 export const listDirectChats = token => request('/api/direct-chat', { token })
 export const openDirectChat = (token, friendId) => request('/api/direct-chat/' + friendId, { token, method: 'POST' })
+// 그 메시지까지 읽음: { chatroomId, messageId, unreadCount } (back docs/direct-chat.md)
+export const readDirectChat = (token, chatroomId, messageId) =>
+  request('/api/direct-chat/' + chatroomId + '/read', { token, method: 'POST', body: { messageId } })
 
 export function history(token, roomId, before) {
   const query = before == null ? '' : '?before=' + before

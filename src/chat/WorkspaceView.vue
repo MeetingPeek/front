@@ -6,6 +6,9 @@ import { useFriendStore } from '../friend/store.js'
 import { useNotificationStore } from '../app/notifications.js'
 import { inviteMessage, inviteState, useInviteStore } from './invites.js'
 import { createRoom, issueInvite, listMembers, listRooms } from './api.js'
+import { createRoomPresence, getPresence, presenceTopic, splitMembers } from './roomPresence.js'
+import { listMeetings } from '../meeting/api.js'
+import { messageFor } from '../friend/messages.js'
 import ChatIcon from './ChatIcon.vue'
 import ChatPanel from './ChatPanel.vue'
 import ChatRail from '../app/ChatRail.vue'
@@ -27,6 +30,19 @@ const loading = ref(true)
 const listError = ref('')
 const memberError = ref('')
 const showMembers = ref(false)
+// 멤버 접속 상태와 지금 있는 회의 (back docs/workspace-presence.md). 방이 바뀌면 새로 만든다.
+let presence = createRoomPresence()
+const presenceRev = ref(0)
+const presenceOf = userId => {
+  void presenceRev.value
+  return presence.of(userId)
+}
+// 프로토타입 memberList(): 방장을 맨 위에 두고 접속 중과 오프라인으로 나눈다.
+const memberGroups = computed(() => splitMembers(members.value, presenceOf))
+// "'회의명' 회의 중" 버튼에 쓸 회의 이름
+const meetings = ref([])
+const meetingTitle = id => meetings.value.find(m => m.meetingId === id)?.title ?? null
+const requestingId = ref(null) // 지금 친구 요청을 보내는 멤버
 const dialog = ref(null)
 const action = ref('')
 const name = ref('')
@@ -95,6 +111,70 @@ async function refreshMembers() {
   }
 }
 
+async function loadPresence(id) {
+  const current = presence
+  current.begin()
+  try {
+    const list = await getPresence(auth.token, id)
+    if (current !== presence) return
+    current.load(list)
+    presenceRev.value++
+  } catch (error) {
+    if (error.status === 401) expire()
+  }
+}
+
+async function loadMeetings(id) {
+  try {
+    const list = await listMeetings(auth.token, id)
+    if (id === roomId.value) meetings.value = list
+  } catch {
+    // 회의 이름을 못 불러오면 "회의 중"만 보인다
+  }
+}
+
+// 다른 멤버가 방금 만든 회의에 들어가면 이름을 모르니 회의 목록을 다시 불러온다.
+watch(() => members.value.map(m => presenceOf(m.userId).meetingId), ids => {
+  if (ids.some(id => id != null && !meetingTitle(id))) void loadMeetings(roomId.value)
+})
+
+let stopPresence = null
+watch([roomId, () => auth.user?.userId], ([id, me]) => {
+  stopPresence?.()
+  stopPresence = null
+  presence = createRoomPresence({ me })
+  presenceRev.value++
+  meetings.value = []
+  if (!id || me == null) return
+  stopPresence = notification.watchTopic(
+    presenceTopic(id),
+    event => {
+      if (presence.handle(event, id)) presenceRev.value++
+    },
+    () => loadPresence(id),
+  )
+  void loadMeetings(id)
+}, { immediate: true })
+onBeforeUnmount(() => stopPresence?.())
+
+function openMeetingOf(member) {
+  const id = presenceOf(member.userId).meetingId
+  if (id != null) void router.push({ name: 'workspace-meeting', params: { id: roomId.value, meetingId: id } })
+}
+
+async function befriend(member) {
+  requestingId.value = member.userId
+  try {
+    await friend.sendTo(member.userId)
+    notification.showToast(`${member.nickname}님에게 친구 요청을 보냈어요`)
+  } catch (error) {
+    if (error.status === 401) return expire()
+    notification.showToast(messageFor(error))
+  } finally {
+    requestingId.value = null
+  }
+}
+
 watch(roomId, () => {
   members.value = []
   memberError.value = ''
@@ -132,6 +212,8 @@ function onRoomEvent(event) {
   } else if (event.chatroomId === roomId.value) {
     if (event.type === 'OWNER_CHANGED') void refreshRooms()
     void refreshMembers()
+    // 멤버가 들어오거나 나가면 접속 상태 목록도 다시 맞춘다(문서 권장).
+    if (['MEMBER_JOINED', 'MEMBER_LEFT'].includes(event.type)) void loadPresence(roomId.value)
   }
 }
 
@@ -295,19 +377,40 @@ async function logout() {
           <ChatPanel v-if="chatOpen" :key="roomId" :room-id="roomId" :user="auth.user" :token="auth.token" :members="members"
             @expired="expire" @room-event="onRoomEvent" @room-unavailable="refreshRooms" />
           <aside v-if="!boardOpen" id="workspace-members" class="workspace-members" :class="{ 'members-open': showMembers }" aria-label="워크스페이스 멤버">
-            <h2>멤버 <span>{{ members.length }}</span></h2>
             <p v-if="memberError" class="member-error" role="alert">{{ memberError }}</p>
             <button v-if="memberError" type="button" class="chat-outline" @click="refreshMembers">다시 불러오기</button>
-            <ul>
-              <li v-for="member in members" :key="member.userId">
-                <span class="chat-avatar" :class="{ 'avatar-you': member.userId === auth.user.userId }" aria-hidden="true">
-                  {{ member.nickname.slice(-2) }}
-                </span>
-                <b>{{ member.nickname }}</b>
-                <span v-if="member.owner" class="owner-badge">방장</span>
-                <small v-if="member.userId === auth.user.userId">나</small>
-              </li>
-            </ul>
+            <!-- 프로토타입 memberList(): 접속 중 / 오프라인, 방장 왕관, 있는 회의, 친구 요청 -->
+            <template v-for="group in [['접속 중', memberGroups.online], ['오프라인', memberGroups.offline]]" :key="group[0]">
+              <template v-if="group[0] === '접속 중' || group[1].length">
+                <h2 :class="{ offline: group[0] === '오프라인' }">{{ group[0] }} <span>{{ group[1].length }}</span></h2>
+                <ul>
+                  <li v-for="member in group[1]" :key="member.userId" :class="{ away: !presenceOf(member.userId).online }">
+                    <span class="chat-avatar" :class="[{ 'avatar-you': member.userId === auth.user.userId }, presenceOf(member.userId).online ? 'on' : 'off']" aria-hidden="true">
+                      {{ member.nickname.slice(-2) }}
+                    </span>
+                    <span class="member-main">
+                      <span class="member-name">
+                        <b>{{ member.nickname }}</b>
+                        <span v-if="member.owner" class="crown" title="방장" aria-label="방장">
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" /></svg>
+                        </span>
+                      </span>
+                      <button v-if="presenceOf(member.userId).meetingId != null" type="button" class="member-where"
+                        :title="(meetingTitle(presenceOf(member.userId).meetingId) ?? '회의') + '로 이동'" @click="openMeetingOf(member)">
+                        {{ meetingTitle(presenceOf(member.userId).meetingId) ? `'${meetingTitle(presenceOf(member.userId).meetingId)}' 회의 중` : '회의 중' }}
+                      </button>
+                    </span>
+                    <small v-if="friend.relationOf(member.userId) === 'me'">나</small>
+                    <small v-else-if="friend.relationOf(member.userId) === 'sent'" class="member-state">요청 보냄</small>
+                    <small v-else-if="friend.relationOf(member.userId) === 'received'" class="member-state">요청 받음</small>
+                    <button v-else-if="friend.relationOf(member.userId) === 'none' && friend.loaded" type="button" class="chat-outline member-befriend"
+                      :disabled="requestingId === member.userId" :aria-label="member.nickname + '에게 친구 요청'" @click="befriend(member)">
+                      <ChatIcon name="plus" />친구 요청
+                    </button>
+                  </li>
+                </ul>
+              </template>
+            </template>
           </aside>
         </div>
       </main>

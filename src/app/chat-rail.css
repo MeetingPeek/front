@@ -35,7 +35,10 @@
 .tile-mint { background: #a8e7ca; }
 .tile-pink { background: #ffbdc7; }
 .workspace-rail .tile-add { background: white; border: 1px dashed #c9d0da; color: #5d6879; }
-.workspace-rail .direct-tile { background: #ffdf75; border-radius: 50%; font-size: 12px; }
+.workspace-rail .direct-tile { position: relative; background: #ffdf75; border-radius: 50%; font-size: 12px; }
+/* 1:1 채팅 안 읽은 메시지 수 */
+.rail-badge { position: absolute; top: -6px; right: -8px; min-width: 20px; height: 20px; padding: 0 5px; display: grid; place-items: center;
+  border: 2px solid #f7f6f1; border-radius: 10px; background: #ff5d73; color: white; font-size: 11px; font-weight: 800; line-height: 1; }
 
 @media (max-width: 740px) {
   .workspace-rail { flex-basis: 54px; }

@@ -154,7 +154,24 @@ body:has(.chat-app) { margin: 0; }
 .workspace-members li { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 14px; }
 .workspace-members li b { overflow-wrap: anywhere; }
 .workspace-members li small { margin-left: auto; color: var(--chat-muted); }
-.owner-badge { flex: none; background: #fff1bf; border-radius: 6px; padding: 1px 5px; font-size: 11px; font-weight: 750; }
+/* 프로토타입 memberList(): 접속 표시, 있는 회의, 친구 요청 */
+.workspace-members h2.offline { margin-top: 20px; }
+.workspace-members li { align-items: flex-start; }
+.workspace-members li .chat-avatar { position: relative; margin-top: 2px; }
+.workspace-members .chat-avatar.on::after { content: ''; position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; border-radius: 50%; background: #2fbf71; border: 2px solid white; }
+.workspace-members .chat-avatar.off { opacity: .45; }
+.workspace-members .away .member-name b { color: var(--chat-muted); }
+.member-main { flex: 1; min-width: 0; }
+.member-name b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.member-where { display: block; max-width: 100%; padding: 2px 0; border: 0; background: none; color: #1f9a5a; font: inherit; font-size: 12px;
+  text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.member-where:hover { text-decoration: underline; }
+.workspace-members li small.member-state { flex: none; margin-top: 3px; }
+.member-befriend { flex: none; gap: 2px; padding: 3px 8px; font-size: 12px; }
+.member-befriend .chat-icon { width: 14px; height: 14px; }
+.member-name { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.crown { flex: none; display: inline-grid; }
+.crown svg { width: 14px; height: 14px; fill: var(--chat-yellow); stroke: #d49b00; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .chat-avatar {
   flex: none;
   display: grid;

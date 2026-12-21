@@ -17,6 +17,16 @@ export function sendRequest(token, loginId) {
   return request('/api/friend/request', { method: 'POST', token, body: { loginId } })
 }
 
+// 워크스페이스 멤버에게 사용자 번호로 친구 신청: 201 { requesterUserId, receiverUserId, status: 'PENDING' }
+export function sendRequestToUser(token, userId) {
+  return request('/api/friend/request/user', { method: 'POST', token, body: { userId } })
+}
+
+// 내가 보낸 대기 요청: [{ receiverUserId, createdAt }] (최신순). 수락·거절된 요청은 빠진다.
+export function sentRequests(token) {
+  return request('/api/friend/request/sent', { token })
+}
+
 // 받은 요청 수락(true) 또는 거절(false): { status: 'ACCEPTED' | 'REJECTED' }
 export function respond(token, requesterUserId, accept) {
   return request(`/api/friend/request/${requesterUserId}`, { method: 'POST', token, body: { accept } })

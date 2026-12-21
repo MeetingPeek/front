@@ -30,6 +30,12 @@ function serve(state) {
     if (server.fail?.[`${init.method} ${path}`]) return reply(...server.fail[`${init.method} ${path}`])
     if (init.method === 'GET' && path === '/api/friend') return reply(200, server.friends)
     if (init.method === 'GET' && path === '/api/friend/request') return reply(200, server.received)
+    if (init.method === 'GET' && path === '/api/friend/request/sent') return reply(200, server.sent ?? [])
+    if (init.method === 'POST' && path === '/api/friend/request/user') {
+      if (server.friends.some(f => f.userId === body.userId)) return reply(409, { code: 'FRIEND_REQUEST_CONFLICT', message: '이미 친구' })
+      server.sent = [{ receiverUserId: body.userId, createdAt: '2026-12-22T03:00:00Z' }, ...(server.sent ?? [])]
+      return reply(201, { requesterUserId: 5, receiverUserId: body.userId, status: 'PENDING' })
+    }
     const target = path.match(/^\/api\/friend\/(\d+)$/)
     if (init.method === 'DELETE' && target) {
       server.friends = server.friends.filter(friend => friend.userId !== Number(target[1]))
@@ -67,6 +73,7 @@ test('친구 목록과 받은 요청을 토큰을 붙여 함께 불러온다', a
   assert.deepEqual(calls.map(c => `${c.method} ${c.path} ${c.auth}`).sort(), [
     'GET /api/friend Bearer jwt-1',
     'GET /api/friend/request Bearer jwt-1',
+    'GET /api/friend/request/sent Bearer jwt-1',
   ])
 })
 
@@ -157,4 +164,28 @@ test('친구 검색은 닉네임과 아이디에서 대소문자 없이 찾는�
   assert.deepEqual(matchFriends(list, 'YUN').map(f => f.userId), [2])
   assert.deepEqual(matchFriends(list, '  ').map(f => f.userId), [1, 2])
   assert.deepEqual(matchFriends(list, '없는 사람'), [])
+})
+
+test('워크스페이스 멤버에게 사용자 번호로 신청하면 "요청 보냄"이 되고, 다시 불러와도 유지된다', async () => {
+  serve({ friends: [{ userId: 3, loginId: 'minjun', nickname: '민준' }], received: [SEOYUN_REQUEST] })
+  const friend = loggedIn()
+  await friend.load()
+  assert.equal(friend.relationOf(JIHO.userId), 'me')
+  assert.equal(friend.relationOf(3), 'friend')
+  assert.equal(friend.relationOf(SEOYUN_REQUEST.requesterUserId), 'received')
+  assert.equal(friend.relationOf(23), 'none')
+  await friend.sendTo(23)
+  assert.deepEqual(calls.at(-1), { path: '/api/friend/request/user', method: 'POST', auth: 'Bearer jwt-1', body: { userId: 23 } })
+  assert.equal(friend.relationOf(23), 'sent')
+  await friend.load()
+  assert.equal(friend.relationOf(23), 'sent')
+})
+
+test('이미 친구가 된 멤버에게 신청하면(409) 목록을 다시 불러와 버튼을 고친다', async () => {
+  serve({ friends: [], received: [] })
+  const friend = loggedIn()
+  await friend.load()
+  server.friends = [{ userId: 23, loginId: 'jiyu', nickname: '지유' }]
+  await assert.rejects(friend.sendTo(23), e => e.code === 'FRIEND_REQUEST_CONFLICT')
+  assert.equal(friend.relationOf(23), 'friend')
 })

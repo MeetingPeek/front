@@ -10,6 +10,7 @@ export const useFriendStore = defineStore('friend', () => {
   const auth = useAuthStore()
   const friends = ref([])
   const received = ref([])
+  const sent = ref([]) // 내가 보낸 대기 요청 [{ receiverUserId, createdAt }]
   const loaded = ref(false)
   const loading = ref(false)
   let loadVersion = 0
@@ -21,10 +22,11 @@ export const useFriendStore = defineStore('friend', () => {
     const version = ++loadVersion
     loading.value = true
     try {
-      const [f, r] = await Promise.all([api.friends(token), api.receivedRequests(token)])
+      const [f, r, s] = await Promise.all([api.friends(token), api.receivedRequests(token), api.sentRequests(token)])
       if (version !== loadVersion || token !== auth.token) return
       friends.value = f
       received.value = r
+      sent.value = s
       loaded.value = true
     } finally {
       if (version === loadVersion) loading.value = false
@@ -33,6 +35,30 @@ export const useFriendStore = defineStore('friend', () => {
 
   async function send(loginId) {
     return api.sendRequest(auth.token, loginId)
+  }
+
+  // 워크스페이스 멤버에게 바로 신청합니다. 이미 친구이거나 어느 쪽이든 신청한 상태(409)면 화면이 뒤처진 것이라 다시 불러옵니다.
+  async function sendTo(userId) {
+    const token = auth.token
+    try {
+      await api.sendRequestToUser(token, userId)
+    } catch (e) {
+      if (e.code === 'FRIEND_REQUEST_CONFLICT') await load().catch(() => {})
+      throw e
+    }
+    if (token !== auth.token) return
+    if (!sent.value.some(item => item.receiverUserId === userId)) {
+      sent.value = [{ receiverUserId: userId, createdAt: new Date().toISOString() }, ...sent.value]
+    }
+  }
+
+  // 멤버 옆에 보일 관계: 'me' | 'friend' | 'sent'(요청 보냄) | 'received'(요청 받음) | 'none'(친구 요청 버튼)
+  function relationOf(userId) {
+    if (userId === auth.user?.userId) return 'me'
+    if (friends.value.some(item => item.userId === userId)) return 'friend'
+    if (sent.value.some(item => item.receiverUserId === userId)) return 'sent'
+    if (received.value.some(item => item.requesterUserId === userId)) return 'received'
+    return 'none'
   }
 
   // 수락이나 거절 뒤에는 두 목록을 다시 불러옵니다. 수락하면 친구 목록에도 바로 보여야 해서입니다.
@@ -65,6 +91,7 @@ export const useFriendStore = defineStore('friend', () => {
     loadVersion++
     friends.value = []
     received.value = []
+    sent.value = []
     loaded.value = false
     loading.value = false
   }
@@ -73,7 +100,7 @@ export const useFriendStore = defineStore('friend', () => {
   // 워크스페이스 화면처럼 이 스토어를 모르는 곳에서 로그아웃해도 남지 않게 합니다.
   watch(() => auth.token, reset)
 
-  return { friends, received, loaded, loading, requestCount, load, send, respond, remove, reset }
+  return { friends, received, sent, loaded, loading, requestCount, load, send, sendTo, relationOf, respond, remove, reset }
 })
 
 // 친구 이름 검색. 닉네임과 아이디 둘 다에서 찾고, 대소문자는 가리지 않습니다.

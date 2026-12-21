@@ -10,6 +10,8 @@ defineProps({
 
 const direct = useDirectChatStore()
 const palettes = ['tile-sun', 'tile-sky', 'tile-mint', 'tile-pink']
+// 안 읽은 메시지가 있으면 읽어 주는 이름에도 넣는다.
+const directLabel = chat => `${directChatName(chat)}님과 1:1 채팅` + (chat.unreadCount ? `, 안 읽은 메시지 ${chat.unreadCount}개` : '')
 const initials = name => /^[가-힣]/.test(name) ? name[0] : name.slice(0, 2).toUpperCase()
 
 onMounted(() => {
@@ -31,8 +33,9 @@ onMounted(() => {
     <div v-if="direct.chats.length" class="rail-group direct-rail" role="group" aria-label="1:1 채팅">
       <RouterLink v-for="chat in direct.chats" :key="chat.chatroomId" :to="directChatLocation(chat.chatroomId)"
         class="workspace-tile direct-tile" active-class="" exact-active-class="selected"
-        :aria-label="`${directChatName(chat)}님과 1:1 채팅`" :title="`${directChatName(chat)}님과 1:1 채팅`">
+        :aria-label="directLabel(chat)" :title="directLabel(chat)">
         {{ directChatName(chat).slice(-2) }}
+        <span v-if="chat.unreadCount" class="rail-badge" aria-hidden="true">{{ chat.unreadCount > 99 ? '99+' : chat.unreadCount }}</span>
       </RouterLink>
     </div>
   </nav>

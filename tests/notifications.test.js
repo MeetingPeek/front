@@ -24,12 +24,19 @@ let server, gets
 function serve(state) {
   server = state
   gets = []
-  globalThis.fetch = async url => {
+  globalThis.fetch = async (url, init = {}) => {
     const path = new URL(url).pathname
+    const read = path.match(/^\/api\/direct-chat\/(\d+)\/read$/)
+    if (init.method === 'POST' && read) {
+      const { messageId } = JSON.parse(init.body)
+      server.reads = [...(server.reads ?? []), { chatroomId: Number(read[1]), messageId }]
+      return new Response(JSON.stringify({ chatroomId: Number(read[1]), messageId, unreadCount: 0 }), { status: 200 })
+    }
     gets.push(path)
     const data = {
       '/api/friend': server.friends,
       '/api/friend/request': server.received,
+      '/api/friend/request/sent': server.sent ?? [],
       '/api/chatroom/invites/received': server.invites,
       '/api/direct-chat': server.directChats ?? [],
     }[path]
@@ -92,7 +99,7 @@ test('연결(재연결 포함)되면 친구·요청·초대·1:1 채팅 목록�
   await login(auth)
   sockets[0].options.onConnect()
   await settle()
-  assert.deepEqual([...gets].sort(), ['/api/chatroom/invites/received', '/api/direct-chat', '/api/friend', '/api/friend/request'])
+  assert.deepEqual([...gets].sort(), ['/api/chatroom/invites/received', '/api/direct-chat', '/api/friend', '/api/friend/request', '/api/friend/request/sent'])
   assert.equal(invites.count, 1)
   assert.equal(notification.connected, true)
 })
@@ -173,4 +180,82 @@ test('알림 문구는 이벤트 종류마다 다르고, 이름을 못 찾으면
   assert.equal(friendToast({ type: 'FRIEND_REQUEST_REJECTED', requesterUserId: 5, receiverUserId: 23 }), '보낸 친구 요청이 거절됐어요')
   assert.equal(friendToast({ type: 'UNKNOWN' }), '')
   assert.equal(inviteToast({ inviteToken: 'user-1' }, []), '워크스페이스 초대를 받았어요')
+})
+
+const MINJI_CHAT = { chatroomId: 20, userId: 12, nickname: '민지', lastMessage: null, unreadCount: 0 }
+const dm = (messageId, content = '하이', chatroomId = 20) =>
+  ({ type: 'DIRECT_MESSAGE_RECEIVED', chatroomId, senderUserId: 12, messageId, content, at: '2026-12-22T03:00:00Z' })
+
+test('1:1 새 메시지가 오면 안 읽은 수를 올리고 맨 위로 올린 뒤 알린다. 같은 메시지는 한 번만 센다', async () => {
+  serve({ friends: [], received: [], invites: [], directChats: [MINJI_CHAT, { chatroomId: 30, userId: 13, nickname: '서윤', lastMessage: { messageId: 50 }, unreadCount: 0 }] })
+  const { auth, notification } = setup()
+  const direct = useDirectChatStore()
+  await login(auth)
+  await direct.load()
+  assert.deepEqual(direct.chats.map(c => c.chatroomId), [30, 20], '메시지가 없는 방은 뒤')
+  await sockets[0].options.onRoomEvent(dm(60))
+  await sockets[0].options.onRoomEvent(dm(60))
+  assert.deepEqual(direct.chats.map(c => [c.chatroomId, c.unreadCount]), [[20, 1], [30, 0]])
+  assert.equal(direct.unreadTotal(), 1)
+  assert.equal(notification.toast.text, '민지: 하이')
+})
+
+test('열어 둔 1:1 방의 새 메시지는 알리지 않고 안 읽음으로 세지 않는다', async () => {
+  serve({ friends: [], received: [], invites: [], directChats: [MINJI_CHAT] })
+  const { auth, notification } = setup()
+  const direct = useDirectChatStore()
+  await login(auth)
+  await direct.load()
+  direct.viewing = 20
+  await sockets[0].options.onRoomEvent(dm(61, '보고 있어'))
+  assert.equal(direct.chats[0].unreadCount, 0)
+  assert.equal(direct.chats[0].lastMessage.content, '보고 있어')
+  assert.equal(notification.toast, null)
+})
+
+test('방을 열어 마지막 메시지를 보면 읽음 처리하고, 다른 탭에서 읽으면 수를 맞춘다', async () => {
+  serve({ friends: [], received: [], invites: [], directChats: [{ ...MINJI_CHAT, lastMessage: { messageId: 70, senderUserId: 12 }, unreadCount: 3 }] })
+  const { auth } = setup()
+  const direct = useDirectChatStore()
+  await login(auth)
+  await direct.load()
+  await direct.seen(20, { messageId: 70, senderUserId: 12, content: '하이', at: '' })
+  await direct.seen(20, { messageId: 70, senderUserId: 12, content: '하이', at: '' })
+  assert.deepEqual(server.reads, [{ chatroomId: 20, messageId: 70 }], '같은 메시지는 한 번만 읽음 처리')
+  assert.equal(direct.chats[0].unreadCount, 0)
+  // 내가 보낸 메시지는 읽음 처리하지 않는다.
+  await direct.seen(20, { messageId: 71, senderUserId: JIHO.userId, content: '응', at: '' })
+  assert.equal(server.reads.length, 1)
+  assert.equal(direct.chats[0].lastMessage.messageId, 71)
+  // 다른 탭에서 읽은 결과
+  await sockets[0].options.onRoomEvent(dm(72))
+  assert.equal(direct.chats[0].unreadCount, 1)
+  await sockets[0].options.onRoomEvent({ type: 'DIRECT_CHAT_READ', chatroomId: 20, messageId: 72, unreadCount: 0 })
+  assert.equal(direct.chats[0].unreadCount, 0)
+})
+
+test('방 토픽 구독은 연결된 뒤에 하고, 다시 연결되면 다시 구독해 목록을 다시 부른다', async () => {
+  serve({ friends: [], received: [], invites: [] })
+  const { auth, notification } = setup()
+  await login(auth)
+  const subs = []
+  sockets[0].subscribe = (dest, cb) => {
+    const sub = { dest, cb, active: true }
+    subs.push(sub)
+    return () => (sub.active = false)
+  }
+  let reloads = 0
+  const got = []
+  const stop = notification.watchTopic('/topic/chatroom/3/presence', e => got.push(e), () => reloads++)
+  assert.equal(subs.length, 0, '연결 전에는 구독하지 않는다')
+  sockets[0].options.onConnect()
+  assert.equal(subs.length, 1)
+  assert.equal(reloads, 1)
+  subs[0].cb({ type: 'PRESENCE_CHANGED' })
+  assert.equal(got.length, 1)
+  sockets[0].options.onConnect() // 재연결
+  assert.equal(subs.length, 2)
+  assert.equal(reloads, 2)
+  stop()
+  assert.equal(subs[1].active, false)
 })
