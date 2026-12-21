@@ -40,7 +40,7 @@ const store = live ? null
 const els = computed(() => (live ? live.view.value.elements : store.elements))
 const list = computed(() => (live ? live.view.value.list : store.list))
 // 요소를 바꾸는 유일한 길. 회의면 서버로 보내고, 아니면 바로 스토어에 넣는다.
-const commit = (op, opId) => (live ? live.commit(op, opId) : commit(op))
+const commit = (op, opId) => (live ? live.commit(op, opId) : store.apply(op))
 // 새로 만든 요소가 서버 ID를 받으면 임시 ID를 서버 ID로 바꿔 읽는다.
 const rid = id => (live && id != null ? live.resolveId(id) : id)
 const tool = ref('select')
