@@ -18,6 +18,7 @@ export const newOpId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}
 
 function errorText(e) {
   if (e?.code === 'ERR_ELEMENT_DELETED') return '다른 참여자가 지운 요소예요. 바꾼 내용은 저장되지 않았어요.'
+  if (e?.code === 'ERR_ELEMENT_VERSION_CONFLICT') return '그사이 다른 참여자가 바꾼 요소예요. 최신 내용을 확인하고 다시 해 주세요.'
   if (e?.code === 'SYNC_GAP' || e?.code === 'UNKNOWN_EVENT') return '보드가 서버와 달라져서 다시 불러왔어요.'
   if (e?.status === 403) return '이 회의에 들어갈 수 없어요.'
   if (e?.status === 404) return '없는 회의예요.'
