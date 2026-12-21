@@ -45,3 +45,26 @@ export function centerOn(box, width, height) {
   const cy = box ? box.y + box.height / 2 : 0
   return { x: Math.round(width / 2 - cx), y: Math.round(height / 2 - cy), z: 1 }
 }
+
+// 보드 위의 점이 화면(캔버스 영역)의 어디에 보이는지
+export function toScreen(cam, wx, wy) {
+  return { x: cam.x + wx * cam.z, y: cam.y + wy * cam.z }
+}
+
+// 보드 위의 점을 화면 가운데로 가져오는 화면 위치. 배율은 그대로 둔다(F-025 "누르면 그 위치로 이동").
+export function centerAt(cam, wx, wy, width, height) {
+  return { ...cam, x: Math.round(width / 2 - wx * cam.z), y: Math.round(height / 2 - wy * cam.z) }
+}
+
+// 화면 밖 참여자 방향 표시(F-025). 점이 여백(inset)을 뺀 안쪽 사각형 안에 보이면 null,
+// 밖이면 사각형 가운데에서 그 점으로 가는 선이 안쪽 사각형 테두리와 만나는 곳과 방향(라디안)을 돌려준다.
+export function edgeMarker(point, width, height, inset = {}) {
+  const { top = 0, right = 0, bottom = 0, left = 0 } = inset
+  const x0 = left, x1 = width - right, y0 = top, y1 = height - bottom
+  if (x1 <= x0 || y1 <= y0) return null
+  if (point.x >= x0 && point.x <= x1 && point.y >= y0 && point.y <= y1) return null
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2
+  const dx = point.x - cx, dy = point.y - cy
+  const t = Math.min(dx ? (x1 - x0) / 2 / Math.abs(dx) : Infinity, dy ? (y1 - y0) / 2 / Math.abs(dy) : Infinity)
+  return { x: cx + dx * t, y: cy + dy * t, angle: Math.atan2(dy, dx) }
+}

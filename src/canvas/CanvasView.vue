@@ -9,7 +9,7 @@ import { arrowHead, isWriting, textStyle } from './render.js'
 import { TOOL_BY_KEY } from './tools.js'
 import { handlesFor, resizeChanges } from './geometry.js'
 import { boxFrom, hitBox, toggle } from './selection.js'
-import { centerOn, contentBox, panBy, toWorld, wheelFactor, zoomAt } from './camera.js'
+import { centerAt, centerOn, contentBox, edgeMarker, panBy, toScreen, toWorld, wheelFactor, zoomAt } from './camera.js'
 import CanvasToolbar from './CanvasToolbar.vue'
 import CanvasElement from './CanvasElement.vue'
 import ReplayTimeline from '../replay/ReplayTimeline.vue'
@@ -70,6 +70,34 @@ function frame() {
   const r = viewport.value.getBoundingClientRect()
   cam.value = centerOn(box, r.width, r.height)
   if (box) framed = true
+}
+// 캔버스 영역 크기. 화면 밖 참여자 표시(F-025)에 쓴다.
+const size = ref({ width: 0, height: 0 })
+let sizeObserver = null
+// 테두리 표시를 두지 않는 여백: 위는 도구 막대, 회의면 아래는 복기 타임라인과 파란 친구 자리
+const EDGE = { top: 92, right: 12, bottom: props.meetingId == null ? 12 : 104, left: 12 }
+// F-025 화면 밖 참여자 방향 표시: 내 화면 밖에 커서가 있는 참여자를 그 방향 테두리에 이름과 화살표로 보여 준다.
+const offscreen = computed(() => {
+  if (past.value || !live) return []
+  const { width, height } = size.value
+  return live.cursors.value.flatMap(c => {
+    const at = edgeMarker(toScreen(cam.value, c.x, c.y), width, height, EDGE)
+    if (!at) return []
+    // 표시가 캔버스 밖으로 잘리지 않게, 왼쪽 테두리면 왼쪽 끝을, 오른쪽이면 오른쪽 끝을 그 점에 맞춘다.
+    const shift = `${(-100 * at.x) / width}% ${(-100 * at.y) / height}%`
+    // x, y는 참여자의 보드 좌표 그대로 두고(누르면 그곳으로 간다), 표시 위치는 left, top에 둔다.
+    return [{ ...c, left: at.x, top: at.y, deg: (at.angle * 180) / Math.PI, shift }]
+  })
+})
+// 누르면 그 참여자 위치가 화면 가운데에 오도록 부드럽게 옮긴다. 배율은 그대로다.
+const gliding = ref(false)
+let glideTimer = null
+function goTo(c) {
+  touched = true
+  gliding.value = true
+  clearTimeout(glideTimer)
+  glideTimer = setTimeout(() => (gliding.value = false), 400)
+  cam.value = centerAt(cam.value, c.x, c.y, size.value.width, size.value.height)
 }
 const boardStyle = computed(() => ({
   transform: `translate(${cam.value.x}px, ${cam.value.y}px) scale(${cam.value.z})`,
@@ -524,9 +552,22 @@ watch(() => shown.value.length, frame)
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   frame()
+  // 처음 크기는 바로 잰다. ResizeObserver는 화면이 그려질 때에야 알려 준다.
+  if (viewport.value) {
+    const r = viewport.value.getBoundingClientRect()
+    size.value = { width: r.width, height: r.height }
+  }
+  if (viewport.value && typeof ResizeObserver !== 'undefined') {
+    sizeObserver = new ResizeObserver(([entry]) => {
+      size.value = { width: entry.contentRect.width, height: entry.contentRect.height }
+    })
+    sizeObserver.observe(viewport.value)
+  }
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  sizeObserver?.disconnect()
+  clearTimeout(glideTimer)
   clearTimeout(glanceTimer)
   onPointerUp()
 })
@@ -553,7 +594,7 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
 
 <template>
   <div class="canvas-page" :class="{ replay: replay }">
-    <div class="canvas dots" :style="dotsStyle">
+    <div class="canvas dots" :class="{ gliding }" :style="dotsStyle">
       <div class="keys">
         <button type="button" aria-label="단축키 도움말" aria-describedby="keys-list">?</button>
         <dl id="keys-list" role="tooltip">
@@ -691,6 +732,16 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
         </div>
       </div>
       <p v-if="!past && !list.length && !editing" class="empty">메모나 펜으로 회의를 시작해 보세요.</p>
+
+      <!-- F-025 화면 밖 참여자: 그 방향 테두리에 이름과 화살표. 누르면 그 위치로 이동 -->
+      <button v-for="c in offscreen" :key="'edge:' + c.who" type="button" class="edge-mate"
+        :style="{ left: c.left + 'px', top: c.top + 'px', translate: c.shift, '--who': c.color }"
+        :aria-label="`${c.name}님 위치로 이동`" :title="`${c.name}님 위치로 이동`" @click="goTo(c)">
+        <svg class="edge-arrow" width="14" height="14" viewBox="0 0 24 24" :style="{ rotate: c.deg + 'deg' }" aria-hidden="true">
+          <path d="M5 12h14M13 6l6 6-6 6" />
+        </svg>
+        <span>{{ c.name }}</span>
+      </button>
 
       <!-- 복기 타임라인: 회의 보드 아래에 늘 있다. 끝이면 "N/N · 현재" -->
       <p v-if="replay?.error" class="replay-error timeline-error" role="alert">

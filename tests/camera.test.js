@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ZOOM, centerOn, contentBox, panBy, toWorld, wheelFactor, zoomAt } from '../src/canvas/camera.js'
+import { ZOOM, centerAt, centerOn, contentBox, edgeMarker, panBy, toScreen, toWorld, wheelFactor, zoomAt } from '../src/canvas/camera.js'
 
 test('화면 점을 보드 좌표로 바꾼다. 음수 좌표도 그대로 쓴다', () => {
   const cam = { x: 300, y: 200, z: 2 }
@@ -54,4 +54,32 @@ test('처음 화면은 요소들이 모인 곳의 가운데를 보여 준다', (
 test('요소가 없으면 보드 원점을 화면 가운데에 둔다', () => {
   assert.equal(contentBox([]), null)
   assert.deepEqual(centerOn(null, 800, 600), { x: 400, y: 300, z: 1 })
+})
+
+test('화면 안에 보이는 참여자는 테두리 표시를 하지 않는다 (F-025)', () => {
+  assert.equal(edgeMarker({ x: 400, y: 300 }, 800, 600), null)
+  // 여백(도구 막대, 타임라인) 아래에 가려지는 곳은 화면 밖으로 본다.
+  assert.ok(edgeMarker({ x: 400, y: 40 }, 800, 600, { top: 80 }))
+})
+
+test('화면 밖 참여자는 그 방향의 테두리 위에 표시한다', () => {
+  const inset = { top: 80, right: 16, bottom: 16, left: 16 }
+  // 오른쪽 멀리: 오른쪽 테두리, 방향 0
+  const right = edgeMarker({ x: 5000, y: (80 + 584) / 2 }, 800, 600, inset)
+  assert.equal(right.x, 784)
+  assert.equal(right.angle, 0)
+  // 왼쪽 위 대각선: 테두리 안쪽 사각형 위에 있고 방향은 왼쪽 위
+  const corner = edgeMarker({ x: -1000, y: -1000 }, 800, 600, inset)
+  assert.ok(corner.x >= 16 && corner.y >= 80 && (corner.x === 16 || corner.y === 80))
+  assert.ok(corner.angle < -Math.PI / 2 && corner.angle > -Math.PI)
+  // 바로 아래
+  const below = edgeMarker({ x: 400, y: 9000 }, 800, 600, inset)
+  assert.deepEqual([below.x, below.y], [400, 584])
+})
+
+test('누르면 그 참여자 위치가 화면 가운데에 오고 배율은 그대로다', () => {
+  const cam = { x: 10, y: 20, z: 2 }
+  const moved = centerAt(cam, 1500, -300, 800, 600)
+  assert.equal(moved.z, 2)
+  assert.deepEqual(toScreen(moved, 1500, -300), { x: 400, y: 300 })
 })
