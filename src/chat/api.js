@@ -12,10 +12,25 @@ export function history(token, roomId, before) {
   return request(root + '/' + roomId + '/chat' + query, { token })
 }
 
+// 초대 경로와 응답은 back docs/chatroom-invites.md 기준입니다.
+// 링크 초대: 201 { chatroomId, inviteToken, expiresAt }
 export const issueInvite = (token, roomId) => request(root + '/' + roomId + '/invite', { token, method: 'POST' })
-export const previewInvite = (token, inviteToken) => request(invitePath(inviteToken), { token })
-export const acceptInvite = (token, inviteToken) => request(invitePath(inviteToken), {
+// 수락된 친구를 바로 초대합니다. 응답 형식은 링크 초대와 같습니다.
+export const inviteUser = (token, roomId, userId) => request(root + '/' + roomId + '/invite/user', {
   token,
   method: 'POST',
-  body: { decision: 'ACCEPT' },
+  body: { userId },
 })
+// 방 멤버가 보는 이 방의 미만료 PENDING 직접 초대: [{ receiverUserId, requesterUserId, expiresAt }]
+// (Codex에 요청한 계약. back에 아직 없으면 404라서 호출하는 쪽이 조용히 넘깁니다.)
+export const pendingInvites = (token, roomId) => request(root + '/' + roomId + '/invites/pending', { token })
+// 내가 받은 미만료 직접 초대: [{ chatroomId, name, requesterUserId, nickname, inviteToken, expiresAt }] (최신순)
+export const receivedInvites = token => request(root + '/invites/received', { token })
+export const previewInvite = (token, inviteToken) => request(invitePath(inviteToken), { token })
+// 200 { chatroomId, decision, member } 거절하면 member는 null입니다.
+export const respondInvite = (token, inviteToken, accept) => request(invitePath(inviteToken), {
+  token,
+  method: 'POST',
+  body: { decision: accept ? 'ACCEPT' : 'REJECT' },
+})
+export const acceptInvite = (token, inviteToken) => respondInvite(token, inviteToken, true)

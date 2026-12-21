@@ -1,5 +1,5 @@
 // 인증 API 호출은 이 파일에만 모읍니다. 경로와 응답은 back docs/auth.md 기준입니다.
-// 토큰 응답: { accessToken, tokenType: 'Bearer', expiresIn: 900 }
+// 토큰 응답: { accessToken, tokenType: 'Bearer', expiresIn: 43200 } (기본 12시간, back docs/auth.md)
 import { apiUrl, request } from '../http.js'
 
 // 구글 로그인과 가입은 fetch가 아니라 브라우저를 이 주소로 이동시켜 시작합니다.

@@ -5,21 +5,27 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../auth/store.js'
 import { useFriendStore } from '../friend/store.js'
+import { useInviteStore } from '../chat/invites.js'
+import { useNotificationStore } from './notifications.js'
 import UserAvatar from './UserAvatar.vue'
 import logo from '../logo.png'
 import './app.css'
 
 const auth = useAuthStore()
 const friend = useFriendStore()
+const invites = useInviteStore()
+const notification = useNotificationStore()
 const router = useRouter()
 const profile = ref(null)
 // 탈퇴는 프로필 창 안에서 한 번 더 확인합니다. 창을 닫으면 처음 상태로 돌아갑니다.
 const confirming = ref(false)
 const withdrawError = ref('')
 
-// 헤더의 받은 요청 개수 배지를 위해 처음 한 번 불러옵니다. 실패해도 배지만 안 보일 뿐이라 조용히 넘깁니다.
+// 헤더 배지를 위해 처음 한 번 불러옵니다. 실시간 연결이 붙으면 그쪽에서도 다시 불러옵니다.
+// 실패해도 배지만 안 보일 뿐이라 조용히 넘깁니다.
 onMounted(() => {
   if (!friend.loaded) friend.load().catch(() => {})
+  if (!invites.loaded) invites.load().catch(() => {})
 })
 
 async function logout() {
@@ -51,7 +57,7 @@ async function withdraw() {
   router.replace({ name: 'login' })
 }
 
-const friendLabel = () => (friend.requestCount ? `친구, 받은 요청 ${friend.requestCount}개` : '친구')
+const friendLabel = () => (notification.badgeCount ? `친구, 받은 요청 ${notification.badgeCount}개` : '친구')
 </script>
 
 <template>
@@ -70,7 +76,7 @@ const friendLabel = () => (friend.requestCount ? `친구, 받은 요청 ${friend
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2 M12 7a3.6 3.6 0 1 1-7.2 0A3.6 3.6 0 1 1 12 7 M16 4q6 3 0 6 M18 14q4 1 4 6" />
         </svg>
-        친구<span v-if="friend.requestCount" class="badge">{{ friend.requestCount }}</span>
+        친구<span v-if="notification.badgeCount" class="badge">{{ notification.badgeCount }}</span>
       </RouterLink>
       <button type="button" class="profile" aria-label="내 프로필" title="내 프로필" @click="profile.showModal()">
         <UserAvatar :name="auth.user.nickname" me />{{ auth.user.nickname }}
@@ -102,5 +108,6 @@ const friendLabel = () => (friend.requestCount ? `친구, 받은 요청 ${friend
         </div>
       </section>
     </dialog>
+    <div v-if="notification.toast" :key="notification.toast.key" class="toast" role="status">{{ notification.toast.text }}</div>
   </div>
 </template>

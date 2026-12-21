@@ -1,7 +1,10 @@
 <script setup>
-import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../auth/store.js'
+import { useFriendStore } from '../friend/store.js'
+import { useNotificationStore } from '../app/notifications.js'
+import { inviteMessage, inviteState, useInviteStore } from './invites.js'
 import { createRoom, issueInvite, listMembers, listRooms } from './api.js'
 import ChatIcon from './ChatIcon.vue'
 import ChatPanel from './ChatPanel.vue'
@@ -12,6 +15,9 @@ import './chat.css'
 
 const CanvasView = defineAsyncComponent(() => import('../canvas/CanvasView.vue'))
 const auth = useAuthStore()
+const friend = useFriendStore()
+const invites = useInviteStore()
+const notification = useNotificationStore()
 const route = useRoute()
 const router = useRouter()
 const rooms = ref([])
@@ -28,6 +34,8 @@ const inviteExpiry = ref('')
 const copied = ref(false)
 const actionError = ref('')
 const busy = ref(false)
+const invitingId = ref(null) // 지금 초대를 보내는 친구의 userId
+const friendsError = ref('')
 let memberRequest = 0
 
 const roomId = computed(() => Number(route.params.id))
@@ -39,6 +47,17 @@ const room = computed(() => rooms.value.find(item => item.chatroomId === roomId.
 const palettes = ['tile-sun', 'tile-sky', 'tile-mint', 'tile-pink']
 const roomLocation = id => ({ name: 'workspace-chat', params: { id } })
 const initials = name => /^[가-힣]/.test(name) ? name[0] : name.slice(0, 2).toUpperCase()
+const friendLabel = computed(() => (notification.badgeCount ? `친구, 받은 요청 ${notification.badgeCount}개` : '친구'))
+// 멤버 초대 창의 친구 목록. 이미 멤버인 친구와 초대를 보내 둔 친구는 버튼을 막습니다.
+const inviteFriends = computed(() => {
+  const memberIds = new Set(members.value.map(member => member.userId))
+  return friend.friends.map(item => ({
+    ...item,
+    state: inviteState(item, { roomId: roomId.value, memberIds, isPending: invites.isPending }),
+  }))
+})
+const inviteButtonText = item => ({ member: '참여 중', pending: '초대 대기 중' })[item.state]
+  ?? (invitingId.value === item.userId ? '보내는 중…' : '초대')
 
 function expire() {
   auth.clear()
@@ -92,7 +111,13 @@ watch(meetingsOpen, open => {
 onMounted(() => {
   void refreshRooms()
   if (roomId.value) void refreshMembers()
+  if (!friend.loaded) friend.load().catch(() => {})
+  if (!invites.loaded) invites.load().catch(() => {})
 })
+
+// 채팅 창이 닫혀 있어도 로그인 공통 알림 연결로 방 알림(새 멤버 입장 등)을 받습니다.
+const stopRoomEvents = notification.onRoom(event => onRoomEvent(event))
+onBeforeUnmount(stopRoomEvents)
 
 function refreshWorkspace() {
   void refreshRooms()
@@ -100,7 +125,10 @@ function refreshWorkspace() {
 }
 
 function onRoomEvent(event) {
-  if (event.type === 'ROOM_DELETED' || (event.type === 'MEMBER_LEFT' && event.userId === auth.user.userId)) {
+  const mine = event.userId === auth.user?.userId
+  if (['INVITE_RECEIVED', 'INVITE_REJECTED'].includes(event.type)) return
+  if (event.type === 'ROOM_DELETED' || (['MEMBER_LEFT', 'MEMBER_JOINED'].includes(event.type) && mine)) {
+    // 다른 탭이나 친구 화면에서 초대를 수락해 들어간 방도 왼쪽 목록에 바로 보이게 합니다.
     void refreshRooms()
   } else if (event.chatroomId === roomId.value) {
     if (event.type === 'OWNER_CHANGED') void refreshRooms()
@@ -115,8 +143,38 @@ async function openDialog(kind) {
   inviteExpiry.value = ''
   copied.value = false
   actionError.value = ''
+  friendsError.value = ''
+  if (kind === 'invite') {
+    // 창을 열 때 친구와 멤버를 다시 불러와, 그 사이 바뀐 상태로 버튼을 그립니다.
+    friend.load().catch(error => {
+      if (error.status === 401) expire()
+      else friendsError.value = inviteMessage(error)
+    })
+    void refreshMembers()
+    // 다른 멤버가 보낸 초대까지 대기 중으로 보이게 서버 목록으로 맞춥니다.
+    // 이 API가 없는 서버(404)에서는 이 탭에서 보낸 초대만으로 표시합니다.
+    invites.loadPending(roomId.value).catch(error => {
+      if (error.status === 401) expire()
+    })
+  }
   await nextTick()
   dialog.value.showModal()
+}
+
+async function inviteFriend(item) {
+  const id = roomId.value
+  invitingId.value = item.userId
+  actionError.value = ''
+  try {
+    await invites.invite(id, item.userId)
+  } catch (error) {
+    if (error.status === 401) return expire()
+    if (error.code === 'CHATROOM_ALREADY_MEMBER') void refreshMembers()
+    // 대기 중이라는 응답은 버튼이 이미 '초대 대기 중'으로 바뀌어서 따로 알리지 않습니다.
+    if (error.code !== 'INVITE_PENDING' && id === roomId.value) actionError.value = inviteMessage(error)
+  } finally {
+    invitingId.value = null
+  }
 }
 
 async function create() {
@@ -181,7 +239,9 @@ async function logout() {
       <div class="chat-profile" v-if="auth.user">
         <span class="chat-avatar avatar-you" aria-hidden="true">{{ auth.user.nickname.slice(-2) }}</span>
         <b>{{ auth.user.nickname }}</b>
-        <RouterLink :to="{ name: 'friends' }" class="chat-quiet">친구</RouterLink>
+        <RouterLink :to="{ name: 'friends' }" class="chat-quiet chat-friend-link" :aria-label="friendLabel" :title="friendLabel">
+          친구<span v-if="notification.badgeCount" class="chat-badge" aria-hidden="true">{{ notification.badgeCount }}</span>
+        </RouterLink>
         <button type="button" class="chat-quiet" :disabled="auth.busy" @click="logout">로그아웃</button>
       </div>
     </header>
@@ -285,7 +345,26 @@ async function logout() {
       </template>
       <template v-else>
         <h2 id="chat-dialog-title">멤버 초대</h2>
-        <p>초대 링크를 팀원에게 공유해 보세요.</p>
+        <section class="invite-friends" aria-labelledby="invite-friends-title">
+          <h3 id="invite-friends-title">친구 목록에서 바로 초대</h3>
+          <p v-if="friendsError" class="dialog-error" role="alert">{{ friendsError }}</p>
+          <p v-else-if="!friend.loaded" class="invite-friends-note" role="status">친구 목록을 불러오는 중…</p>
+          <p v-else-if="!inviteFriends.length" class="invite-friends-note">
+            아직 친구가 없어요. <RouterLink :to="{ name: 'friends' }">친구 화면</RouterLink>에서 먼저 친구를 추가해 보세요.
+          </p>
+          <ul v-else>
+            <li v-for="item in inviteFriends" :key="item.userId">
+              <span class="chat-avatar" aria-hidden="true">{{ item.nickname.slice(-2) }}</span>
+              <span class="invite-friend-name"><b>{{ item.nickname }}</b><small>@{{ item.loginId }}</small></span>
+              <button type="button" :class="item.state === 'available' ? 'chat-outline' : 'chat-quiet invite-friend-state'"
+                :disabled="item.state !== 'available' || invitingId !== null"
+                :aria-label="`${item.nickname} ${inviteButtonText(item)}`" @click="inviteFriend(item)">
+                {{ inviteButtonText(item) }}
+              </button>
+            </li>
+          </ul>
+        </section>
+        <p class="invite-link-note">또는 초대 링크를 만들어 팀원에게 공유해 보세요.</p>
         <label v-if="inviteLink" class="invite-label">초대 링크
           <input :value="inviteLink" readonly @focus="$event.target.select()">
         </label>
@@ -300,5 +379,6 @@ async function logout() {
         </div>
       </template>
     </dialog>
+    <div v-if="notification.toast" :key="notification.toast.key" class="chat-toast" role="status">{{ notification.toast.text }}</div>
   </div>
 </template>
