@@ -12,6 +12,7 @@ const router = createRouter({
   routes: [
     // 로그인 뒤 첫 화면은 친구 목록입니다 (12.11 결정).
     { path: '/', name: 'friends', component: FriendsView },
+    { path: '/direct-chat/:id(\\d+)', name: 'direct-chat', component: () => import('./chat/DirectChatView.vue') },
     { path: '/chatroom/:id(\\d+)?', name: 'workspace-chat', component: workspaceView },
     { path: '/chatroom/:id(\\d+)/meeting/:meetingId(\\d+)', name: 'workspace-meeting', component: workspaceView },
     { path: '/chatroom/invite/:token', name: 'chat-invite', component: () => import('./chat/InviteView.vue') },

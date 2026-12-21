@@ -8,6 +8,7 @@ import { inviteMessage, inviteState, useInviteStore } from './invites.js'
 import { createRoom, issueInvite, listMembers, listRooms } from './api.js'
 import ChatIcon from './ChatIcon.vue'
 import ChatPanel from './ChatPanel.vue'
+import ChatRail from '../app/ChatRail.vue'
 import MeetingList from '../meeting/MeetingList.vue'
 import MeetingBoard from '../meeting/MeetingBoard.vue'
 import logo from '../logo.png'
@@ -44,9 +45,7 @@ const boardOpen = computed(() => meetingId.value !== null || route.query.view ==
 const chatOpen = computed(() => !boardOpen.value && route.query.view === 'chat')
 const meetingsOpen = computed(() => !boardOpen.value && !chatOpen.value)
 const room = computed(() => rooms.value.find(item => item.chatroomId === roomId.value))
-const palettes = ['tile-sun', 'tile-sky', 'tile-mint', 'tile-pink']
 const roomLocation = id => ({ name: 'workspace-chat', params: { id } })
-const initials = name => /^[가-힣]/.test(name) ? name[0] : name.slice(0, 2).toUpperCase()
 const friendLabel = computed(() => (notification.badgeCount ? `친구, 받은 요청 ${notification.badgeCount}개` : '친구'))
 // 멤버 초대 창의 친구 목록. 이미 멤버인 친구와 초대를 보내 둔 친구는 버튼을 막습니다.
 const inviteFriends = computed(() => {
@@ -247,15 +246,12 @@ async function logout() {
     </header>
 
     <div class="chat-layout">
-      <nav class="workspace-rail" aria-label="워크스페이스 목록">
-        <RouterLink v-for="(item, index) in rooms" :key="item.chatroomId" :to="roomLocation(item.chatroomId)"
-          class="workspace-tile" :class="[palettes[index % palettes.length], { selected: roomId === item.chatroomId }]"
-          :aria-label="item.name" :title="item.name">
-          {{ initials(item.name) }}
-        </RouterLink>
-        <button type="button" class="workspace-tile tile-add" aria-label="워크스페이스 만들기"
-          title="워크스페이스 만들기" @click="openDialog('create')"><ChatIcon name="plus" /></button>
-      </nav>
+      <ChatRail :rooms="rooms" :selected-room-id="roomId">
+        <template #workspaceAction>
+          <button type="button" class="workspace-tile tile-add" aria-label="워크스페이스 만들기"
+            title="워크스페이스 만들기" @click="openDialog('create')"><ChatIcon name="plus" /></button>
+        </template>
+      </ChatRail>
 
       <main v-if="room && auth.user" class="workspace-chat" :class="{ 'workspace-meeting': meetingId !== null }">
         <!-- 회의에 들어가면 화면 전체가 회의가 된다(프로토타입 board()). 워크스페이스 제목과 탭은 회의 목록·공용 채팅에서만. -->
