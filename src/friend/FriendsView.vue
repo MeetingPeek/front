@@ -1,7 +1,7 @@
 <script setup>
 // 친구 화면. 로그인 뒤 첫 화면입니다 (12.11 결정: 첫 화면은 친구 목록).
 // 위에서부터 받은 워크스페이스 초대, 받은 친구 요청, 친구 검색, 친구 목록 순서이고 모양은 prototype-site의 list(true)와 같습니다.
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../auth/store.js'
 import AppShell from '../app/AppShell.vue'
@@ -22,6 +22,11 @@ const router = useRouter()
 const route = useRoute()
 
 const addDialog = ref(null)
+const addButton = ref(null)
+const removeDialog = ref(null)
+const selectedFriend = ref(null)
+const removing = ref(false)
+const removeError = ref('')
 const searchInput = ref(null)
 const query = ref('')
 const loadError = ref('')
@@ -62,6 +67,35 @@ async function answer(request, accept) {
   }
 }
 
+async function confirmRemoval(target) {
+  selectedFriend.value = target
+  removeError.value = ''
+  await nextTick()
+  removeDialog.value?.showModal()
+}
+
+async function removeFriend() {
+  if (removing.value) return
+  const target = selectedFriend.value
+  removing.value = true
+  removeError.value = ''
+  try {
+    await friend.remove(target.userId)
+    removeDialog.value?.close()
+    const nextFocus = searchInput.value ?? addButton.value
+    nextFocus?.focus()
+    showToast(`${target.nickname}님을 친구 목록에서 삭제했어요`)
+  } catch (e) {
+    if (e.status === 401) {
+      removeDialog.value?.close()
+      return expired()
+    }
+    removeError.value = messageFor(e)
+  } finally {
+    removing.value = false
+  }
+}
+
 // 수락하면 목록에서 빠지고 그 워크스페이스로 바로 들어갑니다. 거절하면 목록에서만 빠집니다.
 async function answerInvite(invite, accept) {
   answeringInvite.value = invite.inviteToken
@@ -92,7 +126,7 @@ onMounted(load)
     <section class="home">
       <div class="row">
         <h2>친구 목록</h2>
-        <button type="button" class="primary add-friend" @click="addDialog.open()">
+        <button ref="addButton" type="button" class="primary add-friend" @click="addDialog.open()">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg>
           친구 추가
         </button>
@@ -139,6 +173,7 @@ onMounted(load)
                 <UserAvatar :name="f.nickname" />
                 <span class="grow">{{ f.nickname }}</span>
                 <small class="state">@{{ f.loginId }}</small>
+                <button type="button" class="outline small" :aria-label="`${f.nickname} 친구 삭제`" @click="confirmRemoval(f)">삭제</button>
               </div>
               <div v-if="!shown.length" class="search-result"><SearchEmpty @clear="clearSearch" /></div>
             </template>
@@ -149,5 +184,27 @@ onMounted(load)
     </section>
 
     <AddFriendDialog ref="addDialog" @sent="id => showToast(`${id}님에게 친구 요청을 보냈어요`)" @expired="expired" />
+    <dialog
+      ref="removeDialog"
+      class="remove-friend-dialog"
+      aria-labelledby="remove-friend-title"
+      aria-describedby="remove-friend-target"
+      @cancel="removing && $event.preventDefault()"
+    >
+      <h3 id="remove-friend-title">정말로 삭제하겠습니까?</h3>
+      <p v-if="selectedFriend" id="remove-friend-target">{{ selectedFriend.nickname }} (@{{ selectedFriend.loginId }})</p>
+      <p v-if="removeError" role="alert">{{ removeError }}</p>
+      <div class="row">
+        <button type="button" class="outline" autofocus :disabled="removing" @click="removeDialog.close()">No</button>
+        <button type="button" class="danger" :disabled="removing" @click="removeFriend">Yes</button>
+      </div>
+    </dialog>
   </AppShell>
 </template>
+
+<style scoped>
+.remove-friend-dialog { max-width: min(380px, calc(100vw - 32px)); }
+.remove-friend-dialog .row { justify-content: flex-end; margin-bottom: 0; }
+.remove-friend-dialog .row .outline { margin: 0; }
+.remove-friend-dialog p { overflow-wrap: anywhere; }
+</style>

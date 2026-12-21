@@ -1,5 +1,5 @@
 // 친구 API 호출은 이 파일에만 모읍니다. 경로와 응답은 back docs/friend.md 기준입니다.
-// 네 요청 모두 로그인 토큰이 필요합니다. 현재 사용자는 서버가 토큰에서 확인합니다.
+// 모든 요청에 로그인 토큰이 필요합니다. 현재 사용자는 서버가 토큰에서 확인합니다.
 import { request } from '../http.js'
 
 // 수락된 친구: [{ userId, loginId, nickname }] (닉네임, 사용자 번호 순)
@@ -20,4 +20,8 @@ export function sendRequest(token, loginId) {
 // 받은 요청 수락(true) 또는 거절(false): { status: 'ACCEPTED' | 'REJECTED' }
 export function respond(token, requesterUserId, accept) {
   return request(`/api/friend/request/${requesterUserId}`, { method: 'POST', token, body: { accept } })
+}
+
+export function removeFriend(token, userId) {
+  return request(`/api/friend/${userId}`, { method: 'DELETE', token })
 }
