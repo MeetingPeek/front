@@ -13,12 +13,13 @@ globalThis.sessionStorage = {
 const { useAuthStore } = await import('../src/auth/store.js')
 const { useFriendStore } = await import('../src/friend/store.js')
 const { useInviteStore } = await import('../src/chat/invites.js')
+const { useDirectChatStore } = await import('../src/chat/direct.js')
 const { useNotificationStore, friendToast, inviteToast } = await import('../src/app/notifications.js')
 
 const JIHO = { userId: 5, loginId: 'jiho', nickname: '지호' }
 const INVITE = { chatroomId: 7, name: '회의실', requesterUserId: 12, nickname: '민지', inviteToken: 'user-42', expiresAt: '2099-12-22T03:00:00Z' }
 
-// 서버 흉내: 세 목록을 GET으로만 돌려줍니다. 알림이 오면 상태를 먼저 바꿔 두고 이벤트를 넘깁니다.
+// 서버 흉내: 알림이 오면 상태를 먼저 바꿔 두고 이벤트를 넘깁니다.
 let server, gets
 function serve(state) {
   server = state
@@ -26,7 +27,12 @@ function serve(state) {
   globalThis.fetch = async url => {
     const path = new URL(url).pathname
     gets.push(path)
-    const data = { '/api/friend': server.friends, '/api/friend/request': server.received, '/api/chatroom/invites/received': server.invites }[path]
+    const data = {
+      '/api/friend': server.friends,
+      '/api/friend/request': server.received,
+      '/api/chatroom/invites/received': server.invites,
+      '/api/direct-chat': server.directChats ?? [],
+    }[path]
     return new Response(JSON.stringify(data ?? { code: 'NOT_FOUND' }), { status: data ? 200 : 404 })
   }
 }
@@ -80,15 +86,28 @@ test('다른 계정으로 바뀌면 이전 연결을 닫고 새 토큰으로 다
   assert.equal(sockets[1].options.token, 'jwt-2')
 })
 
-test('연결(재연결 포함)되면 친구·요청·초대 목록을 다시 불러온다', async () => {
+test('연결(재연결 포함)되면 친구·요청·초대·1:1 채팅 목록을 다시 불러온다', async () => {
   serve({ friends: [], received: [], invites: [INVITE] })
   const { auth, invites, notification } = setup()
   await login(auth)
   sockets[0].options.onConnect()
   await settle()
-  assert.deepEqual([...gets].sort(), ['/api/chatroom/invites/received', '/api/friend', '/api/friend/request'])
+  assert.deepEqual([...gets].sort(), ['/api/chatroom/invites/received', '/api/direct-chat', '/api/friend', '/api/friend/request'])
   assert.equal(invites.count, 1)
   assert.equal(notification.connected, true)
+})
+
+test('상대가 1:1 채팅을 열면 사이드바 목록을 갱신하고 계정 변경 시 비운다', async () => {
+  serve({ friends: [], received: [], invites: [] })
+  const { auth } = setup()
+  const direct = useDirectChatStore()
+  await login(auth)
+  const chat = { chatroomId: 20, userId: 12, nickname: '민지' }
+  server.directChats = [chat]
+  await sockets[0].options.onRoomEvent({ type: 'DIRECT_CHAT_OPENED', chatroomId: 20, requesterUserId: 12, receiverUserId: 5 })
+  assert.deepEqual(direct.chats, [chat])
+  auth.clear()
+  assert.deepEqual(direct.chats, [])
 })
 
 test('친구 요청 알림이 오면 받은 요청과 배지를 새로고침 없이 갱신하고 토스트를 띄운다', async () => {

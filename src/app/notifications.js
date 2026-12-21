@@ -5,6 +5,7 @@ import { apiUrl } from '../http.js'
 import { useAuthStore } from '../auth/store.js'
 import { useFriendStore } from '../friend/store.js'
 import { useInviteStore } from '../chat/invites.js'
+import { useDirectChatStore } from '../chat/direct.js'
 
 // 로그인한 동안 열어 두는 개인 알림 연결. 어느 화면에 있든 친구 알림과 워크스페이스 초대 알림을 받습니다.
 // 큐와 이벤트 형식은 back docs/friend.md, docs/chatroom-invites.md 기준입니다.
@@ -55,6 +56,7 @@ export const useNotificationStore = defineStore('notification', () => {
   const auth = useAuthStore()
   const friend = useFriendStore()
   const invites = useInviteStore()
+  const direct = useDirectChatStore()
   const toast = ref(null) // { text, key }
   const connected = ref(false)
   const listeners = new Set()
@@ -76,6 +78,7 @@ export const useNotificationStore = defineStore('notification', () => {
   function refreshAll() {
     friend.load().catch(() => {})
     invites.load().catch(() => {})
+    direct.load().catch(() => {})
   }
 
   async function onFriendEvent(event) {
@@ -84,6 +87,10 @@ export const useNotificationStore = defineStore('notification', () => {
   }
 
   async function onRoomEvent(event) {
+    if (event.type === 'DIRECT_CHAT_OPENED') {
+      await direct.load().catch(() => {})
+      return
+    }
     if (event.type === 'INVITE_RECEIVED') {
       await invites.load().catch(() => {})
       showToast(inviteToast(event, invites.received))

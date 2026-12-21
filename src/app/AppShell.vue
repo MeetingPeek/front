@@ -1,13 +1,14 @@
 <script setup>
 // 로그인한 뒤 화면의 공통 틀: 위 헤더, 왼쪽 워크스페이스 줄, 가운데 내용.
-// 왼쪽 워크스페이스 목록은 워크스페이스 기능(현준 담당)이 붙을 때 채웁니다.
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../auth/store.js'
 import { useFriendStore } from '../friend/store.js'
 import { useInviteStore } from '../chat/invites.js'
+import { listRooms } from '../chat/api.js'
 import { useNotificationStore } from './notifications.js'
 import UserAvatar from './UserAvatar.vue'
+import ChatRail from './ChatRail.vue'
 import logo from '../logo.png'
 import './app.css'
 
@@ -17,6 +18,7 @@ const invites = useInviteStore()
 const notification = useNotificationStore()
 const router = useRouter()
 const profile = ref(null)
+const rooms = ref([])
 // 탈퇴는 프로필 창 안에서 한 번 더 확인합니다. 창을 닫으면 처음 상태로 돌아갑니다.
 const confirming = ref(false)
 const withdrawError = ref('')
@@ -26,7 +28,23 @@ const withdrawError = ref('')
 onMounted(() => {
   if (!friend.loaded) friend.load().catch(() => {})
   if (!invites.loaded) invites.load().catch(() => {})
+  void refreshRooms()
 })
+
+async function refreshRooms() {
+  try {
+    rooms.value = await listRooms(auth.token)
+  } catch {
+    // 워크스페이스 화면에서 목록을 다시 불러올 수 있습니다.
+  }
+}
+
+onBeforeUnmount(notification.onRoom(event => {
+  if (event.type === 'ROOM_DELETED' ||
+      (['MEMBER_JOINED', 'MEMBER_LEFT'].includes(event.type) && event.userId === auth.user?.userId)) {
+    void refreshRooms()
+  }
+}))
 
 async function logout() {
   profile.value.close()
@@ -83,7 +101,7 @@ const friendLabel = () => (notification.badgeCount ? `친구, 받은 요청 ${no
       </button>
     </header>
     <main>
-      <nav aria-label="워크스페이스" />
+      <ChatRail :rooms="rooms" />
       <slot />
     </main>
 

@@ -6,6 +6,8 @@ const invitePath = token => root + '/invite/' + encodeURIComponent(token)
 export const listRooms = token => request(root, { token })
 export const createRoom = (token, name) => request(root, { token, method: 'POST', body: { name } })
 export const listMembers = (token, roomId) => request(root + '/' + roomId + '/member', { token })
+export const listDirectChats = token => request('/api/direct-chat', { token })
+export const openDirectChat = (token, friendId) => request('/api/direct-chat/' + friendId, { token, method: 'POST' })
 
 export function history(token, roomId, before) {
   const query = before == null ? '' : '?before=' + before

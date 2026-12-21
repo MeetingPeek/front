@@ -13,11 +13,14 @@ import { matchFriends, useFriendStore } from './store.js'
 import { messageFor } from './messages.js'
 import { inviteMessage, useInviteStore } from '../chat/invites.js'
 import { useNotificationStore } from '../app/notifications.js'
+import { directChatLocation, useDirectChatStore } from '../chat/direct.js'
+import ChatIcon from '../chat/ChatIcon.vue'
 
 const auth = useAuthStore()
 const friend = useFriendStore()
 const invites = useInviteStore()
 const notification = useNotificationStore()
+const direct = useDirectChatStore()
 const router = useRouter()
 const route = useRoute()
 
@@ -27,6 +30,8 @@ const query = ref('')
 const loadError = ref('')
 const answering = ref(null) // 지금 응답 중인 요청의 requesterUserId
 const answeringInvite = ref(null) // 지금 응답 중인 초대의 inviteToken
+
+const openingChat = ref(null)
 
 const shown = computed(() => matchFriends(friend.friends, query.value))
 
@@ -47,6 +52,20 @@ async function load() {
   } catch (e) {
     if (e.status === 401) return expired()
     loadError.value = messageFor(e)
+  }
+}
+
+async function startChat(item) {
+  if (openingChat.value !== null) return
+  openingChat.value = item.userId
+  try {
+    const chat = await direct.open(item.userId)
+    if (chat && route.name === 'friends') await router.push(directChatLocation(chat.chatroomId))
+  } catch (error) {
+    if (error.status === 401) return expired()
+    showToast(error.message)
+  } finally {
+    openingChat.value = null
   }
 }
 
@@ -137,8 +156,12 @@ onMounted(load)
               >
               <div v-for="f in shown" :key="f.userId" class="item friend-row">
                 <UserAvatar :name="f.nickname" />
-                <span class="grow">{{ f.nickname }}</span>
-                <small class="state">@{{ f.loginId }}</small>
+                <span class="grow">{{ f.nickname }} <small class="state">@{{ f.loginId }}</small></span>
+                <button type="button" class="outline small friend-chat-button" :disabled="openingChat !== null"
+                  :aria-label="`${f.nickname}님과 1:1 채팅`" @click="startChat(f)">
+                  <ChatIcon name="chat" />
+                  {{ openingChat === f.userId ? '여는 중…' : '채팅' }}
+                </button>
               </div>
               <div v-if="!shown.length" class="search-result"><SearchEmpty @clear="clearSearch" /></div>
             </template>
