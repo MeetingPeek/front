@@ -76,8 +76,19 @@
   .meeting-board-heading { padding-inline: 8px; gap: 6px; min-height: 42px; }
 }
 
-/* 복기: 실시간 보드는 숨긴 채 살려 두고 같은 자리에 읽기 전용 보드를 띄운다 */
-.meeting-live { display: flex; flex: 1; min-width: 0; min-height: 0; }
-.meeting-live .canvas-page, .workspace-canvas .meeting-replay { height: 100%; flex: 1; }
-.chat-app .replay-toggle { margin-left: auto; flex: none; min-height: 34px; padding: 5px 12px; font-size: 13px; }
-.chat-app .replay-toggle.replay-on { background: var(--chat-yellow); border-color: var(--chat-ink); }
+/* 회의 화면 헤더: prototype-site의 .heading, .crumb, .members와 같다 */
+.chat-app .meeting-board-heading { min-height: 56px; padding: 0 20px; gap: 10px; background: white; }
+.chat-app .meeting-crumb { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--chat-muted); font-weight: 600; white-space: nowrap; }
+.chat-app .meeting-crumb:hover { color: var(--chat-ink); }
+.meeting-crumb-slash { color: #99a2af; }
+.meeting-board-heading h2 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.meeting-grow { flex: 1; }
+.chat-app .meeting-members { display: inline-flex; align-items: center; flex: none; padding: 6px; border: 0; border-radius: 10px; background: transparent; }
+.chat-app .meeting-members:hover { background: #f1f4f8; }
+.meeting-members .chat-avatar { width: 28px; height: 28px; font-size: 10px; }
+.meeting-members .chat-avatar + .chat-avatar { margin-left: -6px; }
+.meeting-members .chat-icon { margin-left: 8px; }
+@media (max-width: 760px) {
+  .chat-app .meeting-board-heading { padding: 0 10px; gap: 4px; }
+  .meeting-members .chat-avatar { display: none; }
+}

@@ -392,5 +392,10 @@ body:has(.chat-app) { margin: 0; }
 /* 회의 채팅: 메시지를 누르면 당시 보드 (F-015) */
 .chat-app .message-replay { display: block; font: inherit; color: inherit; text-align: left; border: 1px solid transparent; cursor: pointer; }
 .chat-app .message-replay:hover { border-color: var(--chat-ink); }
-.message-focus .message-bubble { background: #fff0ae; border-color: var(--chat-ink); box-shadow: 2px 2px var(--chat-ink); }
+.chat-app .message-focus .message-bubble { background: #fff0ae; border-color: var(--chat-ink); box-shadow: 2px 2px var(--chat-ink); }
+/* 복기 중 그 시점 뒤의 대화: 확실히 흐리게. 눌러서 그 시점으로 갈 수는 있다. */
+.message-after { opacity: .28; filter: grayscale(1); transition: opacity .15s; }
+.message-after:hover { opacity: .6; }
+.replay-divider { display: flex; align-items: center; gap: 10px; margin: 4px 0 16px; color: var(--chat-ink); font-size: 12px; font-weight: 700; }
+.replay-divider::before, .replay-divider::after { content: ""; flex: 1; border-top: 2px dashed var(--chat-ink); opacity: .35; }
 .conversation-panel .replay-hint { margin: 0 16px 6px; color: var(--chat-muted); font-size: 12px; text-align: center; }

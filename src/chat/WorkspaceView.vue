@@ -258,13 +258,14 @@ async function logout() {
       </nav>
 
       <main v-if="room && auth.user" class="workspace-chat">
-        <div class="workspace-heading">
+        <!-- 회의에 들어가면 화면 전체가 회의가 된다(프로토타입 board()). 워크스페이스 제목과 탭은 회의 목록·공용 채팅에서만. -->
+        <div v-if="meetingId === null" class="workspace-heading">
           <h1>{{ room.name }}</h1>
           <button type="button" class="chat-outline invite-button" @click="openDialog('invite')">
             <ChatIcon name="users" />멤버 초대
           </button>
         </div>
-        <div class="workspace-tabs">
+        <div v-if="meetingId === null" class="workspace-tabs">
           <RouterLink :to="roomLocation(roomId)" class="workspace-tab"
             :class="{ 'tab-selected': meetingsOpen || meetingId !== null }" :aria-current="meetingsOpen ? 'page' : 'false'">
             <ChatIcon name="board" />회의 목록
@@ -282,8 +283,8 @@ async function logout() {
             :is-workspace-owner="(members.find(member => member.owner)?.userId ?? room.ownerId) === auth.user.userId"
             @expired="expire" @workspace-changed="refreshWorkspace" />
           <MeetingBoard v-else-if="meetingId !== null" :key="roomId + ':' + meetingId"
-            :room-id="roomId" :meeting-id="meetingId" :token="auth.token" :user-id="auth.user.userId" :members="members"
-            @expired="expire" @workspace-changed="refreshWorkspace">
+            :room-id="roomId" :room-name="room.name" :meeting-id="meetingId" :token="auth.token" :user-id="auth.user.userId" :members="members"
+            @expired="expire" @workspace-changed="refreshWorkspace" @invite="openDialog('invite')">
             <template #chat="{ meeting }">
               <ChatPanel title="회의 채팅" :room-id="roomId" :meeting-id="meeting.meetingId"
                 :user="auth.user" :token="auth.token" :members="members"
