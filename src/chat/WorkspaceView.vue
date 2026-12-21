@@ -223,16 +223,19 @@ async function logout() {
             @expired="expire" @workspace-changed="refreshWorkspace" />
           <MeetingBoard v-else-if="meetingId !== null" :key="roomId + ':' + meetingId"
             :room-id="roomId" :meeting-id="meetingId" :token="auth.token" :user-id="auth.user.userId"
-            @expired="expire" @workspace-changed="refreshWorkspace" />
+            @expired="expire" @workspace-changed="refreshWorkspace">
+            <template #chat="{ meeting }">
+              <ChatPanel title="회의 채팅" :room-id="roomId" :meeting-id="meeting.meetingId"
+                :user="auth.user" :token="auth.token" :members="members"
+                @expired="expire" @room-event="onRoomEvent"
+                @room-unavailable="router.replace(roomLocation(roomId))" />
+            </template>
+          </MeetingBoard>
           <section v-else-if="boardOpen" class="workspace-canvas" aria-label="캔버스">
             <CanvasView :key="roomId" :workspace-id="roomId" :user-id="auth.user.userId" />
             <small class="workspace-canvas-note">이 브라우저에서만 편집할 수 있어요</small>
           </section>
-          <ChatPanel v-if="meetingId !== null" :key="'meeting-chat:' + meetingId" title="회의 채팅"
-            :room-id="roomId" :meeting-id="meetingId" :user="auth.user" :token="auth.token" :members="members"
-            @expired="expire" @room-event="onRoomEvent"
-            @room-unavailable="router.replace(roomLocation(roomId))" />
-          <ChatPanel v-else-if="boardOpen || chatOpen" :key="roomId" :room-id="roomId" :user="auth.user" :token="auth.token" :members="members"
+          <ChatPanel v-if="chatOpen" :key="roomId" :room-id="roomId" :user="auth.user" :token="auth.token" :members="members"
             @expired="expire" @room-event="onRoomEvent" @room-unavailable="refreshRooms" />
           <aside v-if="!boardOpen" id="workspace-members" class="workspace-members" :class="{ 'members-open': showMembers }" aria-label="워크스페이스 멤버">
             <h2>멤버 <span>{{ members.length }}</span></h2>
