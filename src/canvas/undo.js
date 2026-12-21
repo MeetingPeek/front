@@ -1,0 +1,99 @@
+// 캔버스 되돌리기(Ctrl+Z)와 다시 실행(Ctrl+Shift+Z, Ctrl+Y).
+// 여럿이 같이 편집하는 보드라 규칙이 있다.
+//   - 내가 한 조작만 되돌린다. 기록은 이 탭에만 있다.
+//   - 되돌리기도 새 조작(생성, 수정, 삭제)으로 보낸다. 서버 기록을 지우지 않으니 복기와 변경 이력이 그대로 맞다.
+//   - 내가 바꾼 뒤 다른 사람이 같은 속성을 또 바꿨으면 그 요소는 되돌리지 않는다(남의 작업을 덮지 않는다).
+//   - 지운 요소를 되살리면 서버가 새 번호를 준다. 그 뒤 기록은 옛 번호를 새 번호로 바꿔 읽는다(alias).
+import { SCHEMA, clone } from './schema.js'
+
+export const UNDO_LIMIT = 50
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const pick = (el, keys) => Object.fromEntries(keys.map(k => [k, clone(el[k])]))
+
+// 지운 요소를 다시 만들 때 쓸 모습: 그 종류의 속성만 담는다(버전, 작성자 같은 서버 값은 빼고).
+export const snapshot = el => ({ type: el.type, ...pick(el, Object.keys(SCHEMA[el.type] ?? {})) })
+
+// 보낸 조작 하나를 기록 한 단계로 만든다. current는 조작 직전의 요소다(생성이면 없다).
+export function stepFor(op, current) {
+  if (op.kind === 'create') return { kind: 'create', id: op.element.id }
+  if (!current) return null
+  if (op.kind === 'update') return { kind: 'update', id: op.id, before: pick(current, Object.keys(op.changes)), after: clone(op.changes) }
+  if (op.kind === 'delete') return { kind: 'delete', id: op.id, element: snapshot(current) }
+  return null
+}
+
+// 한 단계를 되돌리는 조작. lookup(id)는 지금 보드의 요소(없으면 undefined)다.
+// 되돌릴 수 없으면 { skipped: 'gone' | 'changed' }를 준다.
+export function inverseOf(step, lookup, newId) {
+  const el = lookup(step.id)
+  if (step.kind === 'create') return el ? { op: { kind: 'delete', id: step.id, baseVersion: el.version } } : { skipped: 'gone' }
+  if (step.kind === 'update') {
+    if (!el) return { skipped: 'gone' }
+    if (!Object.entries(step.after).every(([k, v]) => same(el[k], v))) return { skipped: 'changed' }
+    const op = { kind: 'update', id: step.id, changes: clone(step.before) }
+    // 본문 수정은 서버가 버전을 확인한다(back docs/canvas.md).
+    if ('text' in step.before) op.baseVersion = el.version
+    return { op }
+  }
+  if (step.kind === 'delete') {
+    const id = newId()
+    return { op: { kind: 'create', element: { ...clone(step.element), id } }, alias: [step.id, id] }
+  }
+  return { skipped: 'gone' }
+}
+
+export function createUndoHistory(limit = UNDO_LIMIT) {
+  const undos = []
+  const redos = []
+  const alias = new Map()
+  const trim = list => { while (list.length > limit) list.shift() }
+  const resolve = id => {
+    const seen = new Set()
+    while (alias.has(id) && !seen.has(id)) {
+      seen.add(id)
+      id = alias.get(id)
+    }
+    return id
+  }
+  return {
+    resolve,
+    // 새로 한 조작 묶음. 새 조작을 하면 다시 실행할 것들은 버린다.
+    push(entry) {
+      if (!entry?.length) return
+      undos.push(entry)
+      trim(undos)
+      redos.length = 0
+    },
+    // 되돌리기(또는 다시 실행) 묶음을 꺼내 역조작을 만든다. 뒤에 한 단계부터 거꾸로 되돌린다.
+    take(direction, lookup, newId) {
+      const entry = (direction === 'undo' ? undos : redos).pop()
+      if (!entry) return null
+      const ops = []
+      const skipped = []
+      for (const step of [...entry].reverse()) {
+        const result = inverseOf({ ...step, id: resolve(step.id) }, lookup, newId)
+        if (!result.op) {
+          skipped.push(result.skipped)
+          continue
+        }
+        ops.push(result.op)
+        if (result.alias) alias.set(...result.alias)
+      }
+      return { entry, ops, skipped }
+    },
+    // 꺼낸 묶음을 그대로 되돌려 놓는다(지금은 보낼 수 없을 때).
+    giveBack(direction, entry) {
+      ;(direction === 'undo' ? undos : redos).push(entry)
+    },
+    // 역조작을 보낸 뒤, 그 역조작의 기록을 반대쪽에 쌓는다.
+    settle(direction, entry) {
+      if (!entry?.length) return
+      const list = direction === 'undo' ? redos : undos
+      list.push(entry)
+      trim(list)
+    },
+    get canUndo() { return undos.length > 0 },
+    get canRedo() { return redos.length > 0 },
+  }
+}
