@@ -6,6 +6,11 @@ export function getCanvas(token, meetingId) {
   return request(`/api/meetings/${meetingId}/canvas`, { token })
 }
 
+// 지금 회의에 접속한 사람: [{ userId }] (사용자 ID 오름차순)
+export function getParticipants(token, meetingId) {
+  return request(`/api/meetings/${meetingId}/participants`, { token })
+}
+
 // 회의 이벤트 한 페이지: { items: [이벤트], nextAfter, hasMore }
 // after는 제외, until은 포함. limit은 1~100 (기본 100).
 export function getEvents(token, meetingId, { after = 0, until, limit } = {}) {

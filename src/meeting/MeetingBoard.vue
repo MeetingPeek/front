@@ -6,6 +6,7 @@ import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch 
 import { useRoute, useRouter } from 'vue-router'
 import ChatIcon from '../chat/ChatIcon.vue'
 import { parseSeq, useMeetingReplay } from '../replay/meetingReplay.js'
+import { useMeetingParticipants } from '../canvas/participants.js'
 import { getMeeting } from './api.js'
 import './meeting.css'
 
@@ -26,8 +27,11 @@ const loading = ref(true)
 const error = ref(null)
 const replay = useMeetingReplay(props.meetingId)
 const ready = computed(() => meeting.value && !loading.value && !error.value)
-// 헤더의 멤버 얼굴은 세 명까지 (프로토타입과 같이 나를 먼저)
-const faces = computed(() => [...props.members].sort((a, b) => (b.userId === props.userId) - (a.userId === props.userId)).slice(0, 3))
+// 헤더의 멤버 얼굴은 세 명까지. 프로토타입처럼 지금 회의에 접속한 사람을 앞에 세우고 초록 점을 붙인다.
+const participants = useMeetingParticipants(props.meetingId)
+const isOn = m => participants.isOnline(m.userId)
+const faces = computed(() => [...props.members].sort((a, b) => isOn(b) - isOn(a)).slice(0, 3))
+const onlineCount = computed(() => props.members.filter(isOn).length)
 let active = true
 
 async function load() {
@@ -68,6 +72,7 @@ onMounted(load)
 onBeforeUnmount(() => {
   active = false
   replay.reset()
+  participants.reset()
 })
 </script>
 
@@ -80,8 +85,10 @@ onBeforeUnmount(() => {
       <span class="meeting-crumb-slash" aria-hidden="true">/</span>
       <h2 v-if="meeting">{{ meeting.title }}</h2>
       <span class="meeting-grow" />
-      <button type="button" class="meeting-members" aria-label="멤버 초대" title="멤버 초대" @click="emit('invite')">
-        <span v-for="m in faces" :key="m.userId" class="chat-avatar" :class="{ 'avatar-you': m.userId === userId }" aria-hidden="true">
+      <button type="button" class="meeting-members" :aria-label="`멤버 초대, 지금 ${onlineCount}명 접속 중`" title="멤버 초대" @click="emit('invite')">
+        <span v-for="m in faces" :key="m.userId" class="chat-avatar"
+          :class="{ 'avatar-you': m.userId === userId, on: isOn(m), off: !isOn(m) }"
+          :title="`${m.nickname} · ${isOn(m) ? '접속 중' : '오프라인'}`" aria-hidden="true">
           {{ m.nickname.slice(-2) }}
         </span>
         <ChatIcon name="plus" />
