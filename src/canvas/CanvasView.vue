@@ -9,7 +9,7 @@ import { arrowHead, isWriting, textStyle } from './render.js'
 import { TOOL_BY_KEY } from './tools.js'
 import { handlesFor, resizeChanges } from './geometry.js'
 import { boxFrom, hitBox, toggle } from './selection.js'
-import { centerAt, centerOn, contentBox, edgeMarker, panBy, toScreen, toWorld, wheelFactor, zoomAt } from './camera.js'
+import { ZOOM, ZOOM_STEP, centerAt, centerOn, contentBox, edgeMarker, fitView, panBy, toScreen, toWorld, wheelFactor, zoomAt, zoomTo } from './camera.js'
 import CanvasToolbar from './CanvasToolbar.vue'
 import CanvasElement from './CanvasElement.vue'
 import ReplayTimeline from '../replay/ReplayTimeline.vue'
@@ -99,6 +99,25 @@ function goTo(c) {
   glideTimer = setTimeout(() => (gliding.value = false), 400)
   cam.value = centerAt(cam.value, c.x, c.y, size.value.width, size.value.height)
 }
+// 오른쪽 아래 줌 바: 축소, 배율(누르면 100%), 확대, 화면 맞춤. 버튼으로 바꿀 때는 부드럽게 옮긴다.
+function glideTo(next) {
+  touched = true
+  gliding.value = true
+  clearTimeout(glideTimer)
+  glideTimer = setTimeout(() => (gliding.value = false), 400)
+  cam.value = next
+}
+const zoomLabel = computed(() => Math.round(cam.value.z * 100) + '%')
+const zoomBy = factor => glideTo(zoomTo(cam.value, cam.value.z * factor, size.value.width, size.value.height))
+const resetZoom = () => glideTo(zoomTo(cam.value, 1, size.value.width, size.value.height))
+// 화면 맞춤은 지금 보이는 보드(실시간이면 현재, 복기면 그 시점)의 요소를 도구 막대·타임라인에 가리지 않게 맞춘다.
+function fitAll() {
+  const pad = 24
+  glideTo(fitView(contentBox(shown.value), size.value.width, size.value.height,
+    { top: EDGE.top + pad, right: EDGE.right + pad, bottom: (tucked.value ? 40 : EDGE.bottom) + pad, left: EDGE.left + pad }))
+}
+// 복기 바 숨기기. 처음에는 떠 있다.
+const tucked = ref(false)
 const boardStyle = computed(() => ({
   transform: `translate(${cam.value.x}px, ${cam.value.y}px) scale(${cam.value.z})`,
   '--z': cam.value.z,
@@ -456,6 +475,17 @@ function onKeydown(e) {
     return
   }
   if (e.target.closest?.('textarea, input')) return
+  // Ctrl + 0: 100%, Ctrl + +/-: 확대·축소. 브라우저 확대 대신 캔버스를 확대한다. 실시간과 복기 모두.
+  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+    const zoomKey = { '0': 'reset', Numpad0: 'reset', '+': 'in', '=': 'in', NumpadAdd: 'in', '-': 'out', _: 'out', NumpadSubtract: 'out' }
+    const what = zoomKey[e.key] ?? zoomKey[e.code]
+    if (what) {
+      e.preventDefault()
+      if (what === 'reset') resetZoom()
+      else zoomBy(what === 'in' ? ZOOM_STEP : 1 / ZOOM_STEP)
+      return
+    }
+  }
   // Ctrl+A: 보드의 요소를 모두 고른다. 과거 보드에서도 된다.
   if (e.key.toLowerCase() === 'a' && (e.ctrlKey || e.metaKey) && !e.altKey) {
     e.preventDefault()
@@ -587,6 +617,8 @@ const KEYS_HELP = [
   ['Shift + Enter', '메모 줄바꿈'],
   ['빈 곳 드래그, 휠', '화면 이동'],
   ['Ctrl + 휠', '확대, 축소'],
+  ['Ctrl + ＋ / −', '확대, 축소'],
+  ['Ctrl + 0', '100%로'],
 ]
 // '+', '/', ','는 키가 아니라 이음 기호로 그린다.
 const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.test(w) }))
@@ -594,7 +626,7 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
 
 <template>
   <div class="canvas-page" :class="{ replay: replay }">
-    <div class="canvas dots" :class="{ gliding }" :style="dotsStyle">
+    <div class="canvas dots" :class="{ gliding, 'timeline-tucked': tucked }" :style="dotsStyle">
       <div class="keys">
         <button type="button" aria-label="단축키 도움말" aria-describedby="keys-list">?</button>
         <dl id="keys-list" role="tooltip">
@@ -750,6 +782,8 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
       </p>
       <ReplayTimeline
         v-else-if="replay"
+        v-model:tucked="tucked"
+        collapsible
         :events="replay.events"
         :pos="replay.pos"
         :unit="replay.unit"
@@ -760,6 +794,21 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
         @update:unit="value => (replay.unit = value)"
       />
       <MeetingMascot v-if="replay" :pose="pose" />
+
+      <!-- 줌 바: 오른쪽 아래. 캔버스가 좁으면 타임라인 위로 비켜 선다(canvas.css). -->
+      <div class="zoom-bar" role="group" aria-label="확대·축소">
+        <button type="button" :disabled="cam.z <= ZOOM.min" aria-label="축소" title="축소 (Ctrl + −)" @click="zoomBy(1 / ZOOM_STEP)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
+        </button>
+        <button type="button" class="zoom-level" :aria-label="`현재 배율 ${zoomLabel}, 누르면 100%로`" title="100%로 (Ctrl + 0)" @click="resetZoom">{{ zoomLabel }}</button>
+        <button type="button" :disabled="cam.z >= ZOOM.max" aria-label="확대" title="확대 (Ctrl + ＋)" @click="zoomBy(ZOOM_STEP)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+        <span class="zoom-sep" aria-hidden="true" />
+        <button type="button" aria-label="화면 맞춤" title="화면 맞춤: 모든 요소 보기" @click="fitAll">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
+        </button>
+      </div>
       <p v-if="past && replay.board.error" class="replay-error" role="alert">회의 기록이 맞지 않아요. 다시 불러와 주세요.</p>
     </div>
   </div>

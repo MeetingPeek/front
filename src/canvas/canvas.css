@@ -109,16 +109,32 @@ textarea.editor.text{font-weight:800;background:rgb(255 255 255/.7)}
 .locked .el{cursor:default}.locked .el.selected{cursor:pointer}
 .el-restore{position:absolute;z-index:4;width:20px;height:20px;margin:-13px 0 0 -7px;padding:0!important;border:1.5px solid var(--ink)!important;border-radius:50%!important;
   background:white!important;box-shadow:1px 1px var(--ink)}
-.el-pop{position:absolute;z-index:6;min-width:168px;max-width:300px;max-height:320px;overflow:auto;display:grid;gap:2px;padding:6px;margin:6px 0 0;
+/* 보드(.board)는 폭이 0이라, 그 안의 메뉴는 폭을 정해 주지 않으면 최소 폭으로 줄어 글자 중간에서 줄이 넘어간다. */
+.el-pop{position:absolute;z-index:6;width:max-content;min-width:168px;max-width:300px;max-height:320px;overflow:auto;display:grid;gap:2px;padding:6px;margin:6px 0 0;
   background:white;border:var(--edge);border-radius:12px;box-shadow:var(--shadow);font-size:13px}
 .el-pop b{padding:4px 8px 2px;font-size:12px;color:var(--muted)}
-.el-pop small{padding:4px 8px 2px;font-size:12px;color:var(--muted)}
+.el-pop small{padding:4px 8px 2px;font-size:12px;color:var(--muted);word-break:keep-all;text-wrap:balance}
 .el-pop p{margin:0;padding:6px 8px;color:var(--muted)}
 .canvas-page .el-pop button{justify-content:flex-start;gap:8px;padding:6px 8px;border-radius:8px;font-weight:600;text-align:left}
 .canvas-page .el-pop button:hover{background:#fff0ae;transform:none}
 .el-pop time{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:500}
-.el-pop .who{white-space:nowrap}.el-pop .grow{flex:1}
+.el-pop .who{white-space:nowrap}.el-pop .grow{flex:1;white-space:nowrap}
 .el-pop .danger{color:#c62f3a}
 .timeline-error{top:auto!important;bottom:24px;display:flex;align-items:center;gap:10px;white-space:nowrap}
 .canvas-page .timeline-error button{padding:2px 10px;border:1px solid currentColor;background:white;font-size:13px}
 .marquee{position:absolute;z-index:3;border:1.5px dashed var(--ink);background:rgb(105 188 245/.12);border-radius:4px;pointer-events:none}
+
+/* 줌 바: 오른쪽 아래에 떠 있는 축소 / 배율(누르면 100%) / 확대 / 화면 맞춤 */
+.zoom-bar{position:absolute;z-index:3;right:16px;bottom:24px;display:flex;align-items:center;gap:2px;padding:3px;
+  border:var(--edge);box-shadow:var(--shadow);background:white;border-radius:12px;transition:bottom .32s cubic-bezier(.3,.8,.25,1)}
+.canvas-page .zoom-bar button{width:32px;height:32px;padding:0;border-radius:9px}
+.canvas-page .zoom-bar button:disabled{opacity:.32;cursor:default;transform:none;background:none}
+.canvas-page .zoom-bar .zoom-level{width:auto;min-width:54px;padding:0 6px;font-size:13px;font-variant-numeric:tabular-nums}
+.zoom-sep{width:1px;height:20px;margin:0 2px;background:var(--line-strong)}
+/* 회의: 캔버스가 넓으면 가운데 타임라인 오른쪽 옆에, 좁으면 타임라인과 단위 토글 위로 비켜 선다.
+   타임라인을 숨기면 아래로 내려오되 가운데 꼬다리보다는 위에 둔다. */
+@container (max-width:899px){
+  .canvas-page.replay .zoom-bar{right:14px;bottom:136px}
+  .canvas-page.replay .timeline-tucked .zoom-bar{bottom:30px}
+}
+@media (prefers-reduced-motion:reduce){.zoom-bar{transition:none}}

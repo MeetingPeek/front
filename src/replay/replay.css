@@ -20,7 +20,8 @@
 /* 타임라인 */
 .replay .timeline{position:absolute;z-index:2;bottom:24px;left:50%;translate:-50% 0;width:min(82%,510px);display:flex;align-items:center;gap:10px;
   white-space:nowrap;border:var(--edge);box-shadow:var(--shadow);background:white;border-radius:15px;padding:7px 17px 7px 8px;font-size:14px}
-.replay .timeline > button{padding:3px}
+.replay .timeline-controls{display:contents}
+.replay :is(.timeline,.timeline-controls) > button:not(.timeline-tab){padding:3px}
 .replay .timeline .play{background:var(--sky);border:var(--edge);border-radius:50%;width:40px;height:40px;padding:8px;flex:none}
 .replay .timeline button:disabled{opacity:.32;cursor:default;transform:none}
 .replay .timeline b{min-width:110px;text-align:center;font-variant-numeric:tabular-nums}
@@ -33,9 +34,27 @@
   background:#101114;color:white;padding:8px 13px;border-radius:9px;font:600 14px/1.4 var(--font);font-variant-numeric:tabular-nums;letter-spacing:0;box-shadow:0 3px 8px #0002}
 .replay .stamp:after{content:"";position:absolute;top:calc(100% - 1px);left:50%;translate:-50% 0;border:7px solid transparent;border-top-color:#101114}
 .replay .scrubber input:is(:active,:focus-visible):enabled + .stamp{display:block}
-.replay .units{position:absolute;right:0;bottom:calc(100% + 8px);display:flex;gap:2px;padding:3px;background:white;border:var(--edge);border-radius:12px;box-shadow:var(--shadow);font-size:13px}
+.replay .units{position:absolute;right:0;bottom:calc(100% + 12px);display:flex;gap:2px;padding:3px;background:white;border:var(--edge);border-radius:12px;box-shadow:var(--shadow);font-size:13px}
 .replay .units button{border-radius:9px;padding:3px 10px}
 .replay .units button.active{background:var(--sun)}
+
+/* 복기 바 숨기기 (회의 캔버스): 위쪽 가운데 노란 사다리꼴 꼬다리.
+   바가 떠 있으면 바에 올렸을 때만 부드럽게 나오고, 숨기면 바는 캔버스 아래로 내려가고 꼬다리만 남는다. */
+.canvas-page.replay .timeline{transition:transform .32s cubic-bezier(.3,.8,.25,1)}
+.canvas-page.replay .timeline.tucked{transform:translateY(calc(100% + 24px));box-shadow:none}
+.canvas-page.replay .timeline .units{transition:opacity .2s}
+.canvas-page.replay .timeline.tucked .units{opacity:0;pointer-events:none}
+.canvas-page .timeline .timeline-tab{position:absolute;left:50%;bottom:calc(100% + 2px);translate:-50% 0;width:60px;height:18px;padding:0;border-radius:0;
+  background:none;opacity:0;transition:opacity .2s ease,transform .15s ease}
+.canvas-page .timeline .timeline-tab:hover{background:none;transform:translateY(-1px)}
+.canvas-page .timeline .timeline-tab:focus-visible{outline:2px solid var(--focus);outline-offset:2px;opacity:1}
+.canvas-page .timeline:is(:hover,:focus-within) .timeline-tab,.canvas-page .timeline.tucked .timeline-tab{opacity:1}
+.timeline-tab svg{display:block;overflow:visible}
+.timeline-tab .tab-shape{fill:var(--sun);stroke:var(--ink);stroke-width:2;stroke-linejoin:round}
+.timeline-tab .tab-chevron{fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+/* 터치 화면은 올릴 수 없어서 꼬다리를 늘 보인다 */
+@media (hover:none){.canvas-page .timeline .timeline-tab{opacity:1}}
+@media (prefers-reduced-motion:reduce){.canvas-page.replay .timeline,.canvas-page .timeline .timeline-tab{transition:none}}
 
 /* 회의 채팅 */
 .replay-chat{width:340px;flex:none;display:flex;flex-direction:column;border-left:1px solid var(--line);background:white;min-height:0}

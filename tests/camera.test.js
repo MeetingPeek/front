@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ZOOM, centerAt, centerOn, contentBox, edgeMarker, panBy, toScreen, toWorld, wheelFactor, zoomAt } from '../src/canvas/camera.js'
+import { ZOOM, centerAt, centerOn, contentBox, edgeMarker, fitView, panBy, toScreen, toWorld, wheelFactor, zoomAt, zoomTo } from '../src/canvas/camera.js'
 
 test('화면 점을 보드 좌표로 바꾼다. 음수 좌표도 그대로 쓴다', () => {
   const cam = { x: 300, y: 200, z: 2 }
@@ -82,4 +82,43 @@ test('누르면 그 참여자 위치가 화면 가운데에 오고 배율은 그
   const moved = centerAt(cam, 1500, -300, 800, 600)
   assert.equal(moved.z, 2)
   assert.deepEqual(toScreen(moved, 1500, -300), { x: 400, y: 300 })
+})
+
+test('화면 맞춤: 넓게 퍼진 요소는 줄여서 여백 안쪽 가운데에 모두 들어온다', () => {
+  const box = { x: -1000, y: 200, width: 3000, height: 1000 }
+  const inset = { top: 100, right: 20, bottom: 100, left: 20 }
+  const cam = fitView(box, 800, 600, inset)
+  // 가로가 더 빡빡하다: (800 - 40) / 3000
+  assert.equal(cam.z, 760 / 3000)
+  const topLeft = toScreen(cam, box.x, box.y)
+  const bottomRight = toScreen(cam, box.x + box.width, box.y + box.height)
+  assert.ok(topLeft.x >= 20 - 0.5 && bottomRight.x <= 780 + 0.5)
+  assert.ok(topLeft.y >= 100 - 0.5 && bottomRight.y <= 500 + 0.5)
+  // 가운데는 안쪽 영역의 가운데
+  const center = toScreen(cam, box.x + box.width / 2, box.y + box.height / 2)
+  assert.ok(Math.abs(center.x - 400) <= 0.5 && Math.abs(center.y - 300) <= 0.5)
+})
+
+test('화면 맞춤: 작은 요소 하나는 100%보다 키우지 않고 가운데에만 둔다', () => {
+  const cam = fitView({ x: 50, y: 50, width: 100, height: 80 }, 800, 600)
+  assert.equal(cam.z, 1)
+  assert.deepEqual(toScreen(cam, 100, 90), { x: 400, y: 300 })
+})
+
+test('화면 맞춤: 아주 넓으면 최소 배율에서 멈추고, 요소가 없으면 원점을 100%로 가운데에 둔다', () => {
+  assert.equal(fitView({ x: 0, y: 0, width: 1e6, height: 10 }, 800, 600).z, ZOOM.min)
+  assert.deepEqual(fitView(null, 800, 600), { x: 400, y: 300, z: 1 })
+  // 높이나 폭이 0인 상자(가로선 하나)도 나누기 오류 없이 맞춘다
+  const line = fitView({ x: 0, y: 0, width: 400, height: 0 }, 800, 600)
+  assert.equal(line.z, 1)
+})
+
+test('확대·축소 버튼은 화면 가운데를 기준으로 하고 한계를 넘지 않는다', () => {
+  const cam = { x: 100, y: 50, z: 1 }
+  const zoomed = zoomTo(cam, 2, 800, 600)
+  assert.equal(zoomed.z, 2)
+  // 화면 가운데 아래의 보드 위치는 그대로
+  assert.deepEqual(toWorld(zoomed, 400, 300), toWorld(cam, 400, 300))
+  assert.equal(zoomTo(cam, 99, 800, 600).z, ZOOM.max)
+  assert.equal(zoomTo(cam, 0, 800, 600).z, ZOOM.min)
 })

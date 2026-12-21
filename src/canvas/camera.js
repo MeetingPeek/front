@@ -46,6 +46,26 @@ export function centerOn(box, width, height) {
   return { x: Math.round(width / 2 - cx), y: Math.round(height / 2 - cy), z: 1 }
 }
 
+// 화면 맞춤(Fit): 요소들을 감싸는 상자가 여백(inset)을 뺀 안쪽 영역에 모두 들어오도록 배율을 고르고 가운데에 둔다.
+// 작은 요소 하나를 맞춘다고 크게 부풀리지 않도록 maxZoom(기본 100%)보다 키우지 않는다. 요소가 없으면 보드 원점을 가운데에 둔다.
+export function fitView(box, width, height, inset = {}, maxZoom = 1) {
+  const { top = 0, right = 0, bottom = 0, left = 0 } = inset
+  const w = Math.max(1, width - left - right)
+  const h = Math.max(1, height - top - bottom)
+  const z = box ? clampZoom(Math.min(maxZoom, box.width > 0 ? w / box.width : Infinity, box.height > 0 ? h / box.height : Infinity)) : 1
+  const cx = box ? box.x + box.width / 2 : 0
+  const cy = box ? box.y + box.height / 2 : 0
+  return { x: Math.round(left + w / 2 - cx * z), y: Math.round(top + h / 2 - cy * z), z }
+}
+
+// 화면 가운데를 기준으로 배율을 to로 맞춘다(확대·축소 버튼, 100% 되돌리기).
+export function zoomTo(cam, to, width, height) {
+  return zoomAt(cam, width / 2, height / 2, clampZoom(to) / cam.z)
+}
+
+// 확대·축소 버튼과 Ctrl + +/- 한 번의 배율
+export const ZOOM_STEP = 1.25
+
 // 보드 위의 점이 화면(캔버스 영역)의 어디에 보이는지
 export function toScreen(cam, wx, wy) {
   return { x: cam.x + wx * cam.z, y: cam.y + wy * cam.z }
