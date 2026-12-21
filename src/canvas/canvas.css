@@ -84,6 +84,10 @@ textarea.editor.text{font-weight:800;background:rgb(255 255 255/.7)}
 .count .live-state{margin-right:8px;padding:2px 8px;border-radius:999px;background:#fff1d6;color:#8a5a00;font-weight:700}
 .live-notice{position:absolute;z-index:3;top:84px;left:50%;translate:-50% 0;margin:0;padding:8px 14px;max-width:min(90%,520px);
   border:var(--edge);box-shadow:var(--shadow);border-radius:12px;background:white;font-size:14px;font-weight:600}
+.unsaved-text{position:absolute;z-index:3;top:128px;right:16px;width:min(320px,90%);max-height:50%;overflow:auto;
+  padding:8px 12px;border:var(--edge);box-shadow:var(--shadow);border-radius:12px;background:white;font-size:14px}
+.unsaved-text summary{cursor:pointer;font-weight:700}
+.unsaved-text textarea{display:block;width:100%;margin-top:8px;font:inherit}
 .draft .ink.remote{opacity:.55}
 .remote-cursor{position:absolute;z-index:2;pointer-events:none;translate:-2px -2px;transition:left .06s linear,top .06s linear}
 .remote-cursor svg{display:block}

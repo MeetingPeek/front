@@ -28,6 +28,7 @@ function errorText(e) {
 export function useLiveCanvas({ meetingId, workspaceId, store, token, me }) {
   const status = ref('connecting') // connecting | live | offline | closed
   const notice = ref('')
+  const unsavedText = ref(new Map())
   const rev = ref(0) // 확정 전 편집이 바뀔 때
   const presenceRev = ref(0) // 커서와 임시 선이 바뀔 때
   const names = ref(new Map())
@@ -125,8 +126,17 @@ export function useLiveCanvas({ meetingId, workspaceId, store, token, me }) {
       const result = outbox.ack(message)
       if (!result) return
       bump()
-      if (result.error) showNotice(errorText(result.error))
-      else sync.receive(result.event).then(afterSync)
+      if (result.error) {
+        for (const { op, opId } of result.dropped) {
+          if (op.kind === 'update' && Object.hasOwn(op.changes, 'text')) {
+            unsavedText.value.set(opId, op.changes.text)
+          }
+        }
+        showNotice(errorText(result.error))
+        if (sync.lastSeq !== null && ['ERR_ELEMENT_VERSION_CONFLICT', 'ERR_ELEMENT_DELETED'].includes(result.error.code)) {
+          sync.reconnect().then(afterSync)
+        }
+      } else sync.receive(result.event).then(afterSync)
     },
     onError: e => showNotice(errorText(e)),
   })
@@ -202,6 +212,13 @@ export function useLiveCanvas({ meetingId, workspaceId, store, token, me }) {
     resolveId: id => outbox.resolveId(id),
     status,
     notice,
+    unsavedText,
+    canEditVersioned(id) {
+      // 겹쳐 그린 수정의 버전은 아직 서버에서 확정하지 않았다.
+      if (!outbox.hasPendingUpdate(id)) return true
+      showNotice('이 요소를 저장하고 있어요. 잠시 후 다시 시도해 주세요.')
+      return false
+    },
     cursors,
     strokes,
     moveCursor(p) {

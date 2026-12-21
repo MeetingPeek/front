@@ -6,7 +6,7 @@
 //   - 새로 만든 요소는 서버 ID가 생기기 전까지 임시 ID로 그린다. 그 요소의 수정과 삭제는 생성 확인을 받은 뒤 서버 ID로 보낸다.
 //   - 확인 응답(ack)의 순번까지 스토어에 반영되면 겹쳐 그리기를 멈춘다. 실패하면 바로 빼서 화면이 서버 상태로 돌아간다.
 //
-// 화면 op 모양은 ops.js와 같다: create { element }, update { id, changes }, delete { id }
+// 본문 수정·삭제 op에는 편집을 시작할 때 확인한 baseVersion을 함께 담는다.
 import { applyOp } from './ops.js'
 
 const API_TYPE = { memo: 'MEMO', text: 'TEXT', rect: 'RECT', ellipse: 'ELLIPSE', arrow: 'ARROW', stroke: 'STROKE' }
@@ -29,8 +29,10 @@ export function createOutbox({ send, newOpId }) {
     const id = resolveId(op.id)
     if (!isServerId(id)) return null // 아직 생성 확인을 받지 못한 요소
     const elementId = Number(id)
-    if (op.kind === 'update') return { type: 'ELEMENT_UPDATE', clientOperationId: opId, elementId, data: op.changes }
-    return { type: 'ELEMENT_DELETE', clientOperationId: opId, elementId }
+    const body = { clientOperationId: opId, elementId }
+    if (op.baseVersion != null) body.baseVersion = op.baseVersion
+    if (op.kind === 'update') return { ...body, type: 'ELEMENT_UPDATE', data: op.changes }
+    return { ...body, type: 'ELEMENT_DELETE' }
   }
 
   function flush() {
@@ -124,6 +126,9 @@ export function createOutbox({ send, newOpId }) {
     setConnected,
     layer,
     resolveId,
+    hasPendingUpdate(id) {
+      return entries.some(({ op }) => op.kind === 'update' && resolveId(op.id) === resolveId(id))
+    },
     get size() {
       return entries.length
     },

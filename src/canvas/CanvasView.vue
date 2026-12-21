@@ -87,7 +87,7 @@ const editor = ref(null)
 const drag = ref(null) // { id, ids, startX, startY, dx, dy, moved } 고른 것 여럿 중 하나를 잡으면 같이 움직인다
 const resize = ref(null) // { id, handle, startX, startY, changes }
 const draft = ref(null) // 사각형/원/화살표 { type, x0, y0, x1, y1 } | 펜 { type: 'stroke', points } | { type: 'erasing' }
-const editing = ref(null) // { id: string|null, type: 'memo'|'text', x, y, width, height, text }
+const editing = ref(null) // 편집을 시작할 때의 version과 originalText를 함께 보관한다.
 
 const draftBox = computed(() => {
   const d = draft.value
@@ -142,7 +142,8 @@ async function startEdit(target) {
 }
 
 function editExisting(el) {
-  startEdit({ ...el })
+  if (live && !live.canEditVersioned(el.id)) return
+  startEdit({ ...el, originalText: el.text })
 }
 
 function editNew(type, p) {
@@ -157,8 +158,8 @@ function commitEdit() {
     if (!ed.text.trim()) return
     const { type, x, y, width, height, text } = ed
     commit({ kind: 'create', element: { id: newId(), type, x, y, width, height, text } })
-  } else if (els.value[rid(ed.id)] && els.value[rid(ed.id)].text !== ed.text) {
-    commit({ kind: 'update', id: rid(ed.id), changes: { text: ed.text } })
+  } else if (ed.originalText !== ed.text && (live || els.value[rid(ed.id)])) {
+    commit({ kind: 'update', id: rid(ed.id), changes: { text: ed.text }, baseVersion: ed.version })
   }
 }
 
@@ -371,9 +372,10 @@ function roundBox({ x, y, width, height }) {
 
 function erase(id) {
   id = rid(id)
-  if (!id || !els.value[id]) return
+  const el = els.value[id]
+  if (!el || (live && !live.canEditVersioned(id))) return
   sel.value = sel.value.filter(x => rid(x) !== id)
-  commit({ kind: 'delete', id })
+  commit({ kind: 'delete', id, baseVersion: el.version })
 }
 
 function onDoubleClick(e) {
@@ -533,6 +535,13 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
         요소 {{ list.length }}개
       </span>
       <p v-if="live?.notice.value" class="live-notice" role="alert">{{ live.notice.value }}</p>
+      <details v-if="live?.unsavedText.value.size" class="unsaved-text">
+        <summary>저장되지 않은 본문 {{ live.unsavedText.value.size }}개</summary>
+        <div v-for="[opId, text] in live.unsavedText.value" :key="opId">
+          <textarea aria-label="저장되지 않은 본문" :value="text" readonly />
+          <button type="button" @click="live.unsavedText.value.delete(opId)">목록에서 지우기</button>
+        </div>
+      </details>
 
       <div ref="scroller" class="scroller" :class="{ panning: pan }">
         <div
