@@ -12,7 +12,11 @@
 /* 끝없는 캔버스: 영역은 고정이고, 보드를 옮기고 키워서 그린다(camera.js). 스크롤바가 없다. */
 .viewport{position:absolute;inset:0;overflow:hidden;user-select:none;touch-action:none}
 .board{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;--z:1}
-.count{position:absolute;z-index:2;right:16px;top:28px;font-size:12px;color:var(--muted)}
+.corner{position:absolute;z-index:4;top:12px;right:12px;display:flex;align-items:center;gap:8px;font-size:12px}
+/* 왼쪽 위 ? 처럼 평소엔 작고 흐리게, 올리면 또렷하게 */
+.canvas-page .screen-toggle{height:22px;padding:0 8px 0 7px;gap:4px;border:1px solid rgb(10 24 49/.35);border-radius:999px;background:rgb(255 255 255/.5);
+  color:rgb(10 24 49/.6);font-size:11px;font-weight:700;opacity:.6;transition:opacity .15s}
+.canvas-page .screen-toggle:is(:hover,:focus-visible){opacity:1;background:white}
 .empty{position:absolute;top:230px;left:50vw;translate:-50% 0;margin:0;font-size:21px;pointer-events:none}
 
 /* 떠 있는 도구 막대 */
@@ -78,7 +82,7 @@ textarea.editor.text{font-weight:800;background:rgb(255 255 255/.7)}
 .handle.outset.sw{margin:7px 0 0 -7px}.handle.outset.se{margin:7px 0 0 7px}
 
 /* 회의 실시간: 연결 상태, 안내, 다른 참여자의 커서와 그리는 중인 펜 */
-.count .live-state{margin-right:8px;padding:2px 8px;border-radius:999px;background:#fff1d6;color:#8a5a00;font-weight:700}
+.corner .live-state{padding:2px 8px;border-radius:999px;background:#fff1d6;color:#8a5a00;font-weight:700}
 .live-notice{position:absolute;z-index:3;top:84px;left:50%;translate:-50% 0;margin:0;padding:8px 14px;max-width:min(90%,520px);
   border:var(--edge);box-shadow:var(--shadow);border-radius:12px;background:white;font-size:14px;font-weight:600}
 .unsaved-text{position:absolute;z-index:3;top:128px;right:16px;width:min(320px,90%);max-height:50%;overflow:auto;
@@ -131,10 +135,19 @@ textarea.editor.text{font-weight:800;background:rgb(255 255 255/.7)}
 .canvas-page .zoom-bar button:disabled{opacity:.32;cursor:default;transform:none;background:none}
 .canvas-page .zoom-bar .zoom-level{width:auto;min-width:54px;padding:0 6px;font-size:13px;font-variant-numeric:tabular-nums}
 .zoom-sep{width:1px;height:20px;margin:0 2px;background:var(--line-strong)}
-/* 회의: 캔버스가 넓으면 가운데 타임라인 오른쪽 옆에, 좁으면 타임라인과 단위 토글 위로 비켜 선다.
-   타임라인을 숨기면 아래로 내려오되 가운데 꼬다리보다는 위에 둔다. */
-@container (max-width:899px){
+/* 회의: 복기 바와 줌 바를 캔버스 폭에 따라 한 줄 또는 두 줄로 둔다.
+   - 넓으면(940px~): 복기 바는 가운데, 줌 바는 오른쪽 끝, 같은 줄.
+   - 중간(721~939px): 가운데에 두면 줌 바와 닿으므로 복기 바를 줌 바 바로 왼쪽으로 붙여 같은 줄에 둔다.
+   - 좁으면(~720px): 복기 바가 오른쪽 끝까지 차므로 줌 바는 단위 토글 위로, 오른쪽 끝을 맞춰 올린다.
+     복기 바를 숨기면 아래로 내려오되 가운데 꼬다리보다는 위에 둔다. */
+@container (721px <= width <= 939px){
+  .canvas-page.replay .timeline{left:auto;right:204px;translate:0;width:min(510px,calc(100% - 316px))}
+}
+@container (max-width:720px){
   .canvas-page.replay .zoom-bar{right:14px;bottom:136px}
   .canvas-page.replay .timeline-tucked .zoom-bar{bottom:30px}
 }
 @media (prefers-reduced-motion:reduce){.zoom-bar{transition:none}}
+
+/* 전체화면: 캔버스만 화면을 채우는 경우(회의가 아닌 캔버스). 회의는 채팅까지 담은 상자가 채운다(chat.css). */
+.canvas-page.fullscreen-own{position:fixed;inset:0;z-index:50;background:var(--paper)}

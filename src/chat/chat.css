@@ -109,7 +109,8 @@
 }
 
 @container (max-width: 650px) {
-  .workspace-canvas .count { display: none; }
+  .workspace-canvas .live-state { display: none; }
+  .workspace-canvas .screen-toggle span { display: none; }
   .workspace-canvas .empty { top: clamp(96px, 22cqw, 230px); font-size: 17px; }
 }
 .workspace-members {
@@ -354,3 +355,72 @@
 .replay-divider { display: flex; align-items: center; gap: 10px; margin: 4px 0 16px; color: var(--ink); font-size: 12px; font-weight: 700; }
 .replay-divider::before, .replay-divider::after { content: ""; flex: 1; border-top: 2px dashed var(--ink); opacity: .35; }
 .conversation-panel .replay-hint { margin: 0 16px 6px; color: var(--muted); font-size: 12px; text-align: center; }
+
+/* 캔버스 전체화면(회의): 캔버스가 화면을 채우고, 회의 채팅은 오른쪽 위에 떠 있는 패널이 된다.
+   아래쪽은 줌 바·복기 바 자리라 비워 두고, 높이는 아래 손잡이로 바꾼다(최소 240px). */
+.workspace-board-open.canvas-fullscreen { position: fixed; inset: 0; z-index: 50; margin: 0; background: var(--paper); }
+.canvas-fullscreen .meeting-board-heading { display: none; }
+.canvas-fullscreen .meeting-board { flex: 1 1 auto; }
+.workspace-board-open .conversation-panel.chat-floating {
+  --float-top: 64px;
+  --float-reserve: 120px;
+  position: absolute;
+  z-index: 6;
+  top: var(--float-top);
+  right: 16px;
+  width: min(340px, calc(100% - 32px));
+  height: var(--float-h, 440px);
+  min-height: 240px;
+  max-height: calc(100% - var(--float-top) - var(--float-reserve));
+  flex: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: var(--edge);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
+  background: white;
+  transition: background-color .2s, border-color .2s, box-shadow .2s;
+}
+.chat-floating .conversation-heading { min-height: 46px; padding: 0 10px 0 16px; }
+.chat-floating .conversation-heading h2 { font-size: 15px; }
+.chat-floating .conversation-composer { margin-bottom: 14px; }
+.chat-floating .clear-toggle {
+  display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin-left: auto; padding: 0;
+  border: 2px solid transparent; border-radius: var(--r-button); background: none; color: var(--muted); cursor: pointer;
+  transition: background-color .15s, color .15s;
+}
+.chat-floating .clear-toggle:hover { background: var(--hover); color: var(--ink); }
+.chat-floating .clear-toggle[aria-pressed="true"] { border: var(--edge); background: var(--sun); color: var(--ink); }
+.chat-floating .clear-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chat-floating .float-grip { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; cursor: ns-resize; touch-action: none; }
+.chat-floating .float-grip::after {
+  content: ''; position: absolute; left: 50%; bottom: 3px; width: 36px; height: 4px; translate: -50% 0; border-radius: 99px; background: var(--line-strong);
+}
+.chat-floating .float-grip:is(:hover, :focus-visible)::after { background: var(--ink); }
+.chat-floating .float-grip:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* 투명 모드: 마우스가 없고, 입력·키보드 이동 중이 아니고, 복기(과거 보드) 중이 아닐 때만 비운다.
+   버튼을 마우스로 누른 뒤 남는 포커스는 치지 않는다(:focus-within 대신 :focus-visible).
+   메시지가 움직이지 않게 아무것도 빼지 않고 투명하게만 한다(스크롤바도 자리는 그대로, 색만 비운다).
+   맨 아래를 보고 있으면 최근 메시지만 남고(.message-old), 위로 올려 읽는 중이면 그 자리 그대로 보인다. */
+.chat-floating :is(.conversation-heading, .conversation-composer, .replay-hint, .conversation-date, .older-messages, .latest-message,
+  .history-error, .conversation-empty, .replay-divider, .conversation-message, .float-grip, .send-error) { transition: opacity .2s, visibility .2s; }
+.workspace-board-open:not(:has(.history-bar)) .chat-clear:not(:hover, :has(:focus-visible)) {
+  background: rgb(255 255 255 / .06);
+  border-color: transparent;
+  box-shadow: none;
+  & :is(.conversation-heading, .conversation-composer, .replay-hint, .conversation-date, .older-messages, .latest-message,
+    .history-error, .conversation-empty, .replay-divider, .message-old, .float-grip, .send-error) { opacity: 0; visibility: hidden; }
+  & .conversation-heading { border-bottom-color: transparent; }
+  & .conversation-log { scrollbar-color: transparent transparent; }
+  & .message-byline b { text-shadow: 0 0 3px white, 0 0 3px white; }
+}
+/* 줌 바가 복기 바 위로 올라가는 폭(캔버스 720px 이하)에서는 아래를 더 비운다 */
+@container board (max-width: 720px) {
+  .workspace-board-open .conversation-panel.chat-floating { --float-top: 86px; --float-reserve: 200px; }
+}
+/* 위 @container board: 전체화면에서 캔버스 폭을 잰다(채팅이 떠 있으니 이 상자 폭이 곧 캔버스 폭) */
+.workspace-board-open { container: board / inline-size; }
+@media (prefers-reduced-motion: reduce) {
+  .workspace-board-open .conversation-panel.chat-floating, .chat-floating * { transition: none; }
+}

@@ -15,6 +15,7 @@ import ChatPanel from './ChatPanel.vue'
 import AppShell from '../app/AppShell.vue'
 import MeetingList from '../meeting/MeetingList.vue'
 import MeetingBoard from '../meeting/MeetingBoard.vue'
+import { fullscreen } from '../canvas/fullscreen.js'
 import './chat.css'
 
 const CanvasView = defineAsyncComponent(() => import('../canvas/CanvasView.vue'))
@@ -312,7 +313,8 @@ async function copyInvite() {
             aria-controls="workspace-members" @click="showMembers = !showMembers">멤버 {{ members.length }}</button>
         </div>
 
-        <div class="workspace-chat-body" :class="{ 'workspace-board-open': boardOpen }">
+        <div class="workspace-chat-body" :class="{ 'workspace-board-open': boardOpen, 'canvas-fullscreen': fullscreen && meetingId !== null }"
+          :data-fullscreen-root="meetingId !== null ? '' : null">
           <MeetingList v-if="meetingsOpen" :key="roomId" :room-id="roomId" :token="auth.token" :user-id="auth.user.userId"
             :is-workspace-owner="(members.find(member => member.owner)?.userId ?? room.ownerId) === auth.user.userId"
             @expired="expire" @workspace-changed="refreshWorkspace" />
