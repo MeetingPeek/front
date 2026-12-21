@@ -8,6 +8,7 @@ import { defaultsFor } from './schema.js'
 import { arrowHead, isWriting, textStyle } from './render.js'
 import { TOOL_BY_KEY } from './tools.js'
 import { COLOR_NAMES, STYLE_OPTIONS, commonValue, styleChanges } from './style.js'
+import { createUndoHistory, stepFor } from './undo.js'
 import { COLORS } from './schema.js'
 import { enterFullscreen, exitFullscreen, fullscreen, syncFullscreen } from './fullscreen.js'
 import { handlesFor, resizeChanges } from './geometry.js'
@@ -53,6 +54,53 @@ const list = computed(() => (live ? live.view.value.list : store.list))
 const commit = (op, opId) => (live ? live.commit(op, opId) : store.apply(op))
 // 새로 만든 요소가 서버 ID를 받으면 임시 ID를 서버 ID로 바꿔 읽는다.
 const rid = id => (live && id != null ? live.resolveId(id) : id)
+
+// --- 되돌리기 (undo.js) ---
+// 사용자가 한 조작은 edit로 보내 기록한다. 한 번의 동작(여러 개 옮기기 등)에서 나온 조작은 한 묶음이다.
+const undoHistory = createUndoHistory()
+const lookup = id => els.value[rid(id)]
+let pendingSteps = null
+function record(op) {
+  const step = stepFor(op, op.kind === 'create' ? null : lookup(op.id))
+  if (!step) return
+  if (!pendingSteps) {
+    pendingSteps = []
+    queueMicrotask(() => {
+      undoHistory.push(pendingSteps)
+      pendingSteps = null
+    })
+  }
+  pendingSteps.push(step)
+}
+function edit(op, opId) {
+  record(op)
+  commit(op, opId)
+}
+const undoNotice = ref('')
+let undoNoticeTimer
+function showUndoNotice(text) {
+  undoNotice.value = text
+  clearTimeout(undoNoticeTimer)
+  undoNoticeTimer = setTimeout(() => (undoNotice.value = ''), 3200)
+}
+function undoRedo(direction) {
+  const taken = undoHistory.take(direction, lookup, newId)
+  if (!taken) return
+  // 본문과 삭제는 서버가 버전을 확인한다. 아직 저장 중인 요소가 있으면 잠시 뒤에 다시 하게 한다.
+  const versioned = taken.ops.filter(op => op.kind === 'delete' || (op.kind === 'update' && op.baseVersion != null))
+  if (live && !versioned.every(op => live.canEditVersioned(op.id))) return undoHistory.giveBack(direction, taken.entry)
+  const opposite = []
+  for (const op of taken.ops) {
+    const step = stepFor(op, op.kind === 'create' ? null : lookup(op.id))
+    commit(op)
+    if (step) opposite.push(step)
+  }
+  undoHistory.settle(direction, opposite)
+  menu.value = null
+  sel.value = sel.value.filter(id => lookup(id))
+  if (taken.skipped.includes('changed')) showUndoNotice('다른 참여자가 그 뒤에 바꾼 요소는 되돌리지 않았어요.')
+  else if (taken.skipped.length) showUndoNotice('이미 지워진 요소는 되돌리지 않았어요.')
+}
 // 회의면 보드 아래에 복기 타임라인이 늘 있다(prototype-site와 같다). 과거 시점이면 같은 캔버스가 읽기 전용 보드가 된다.
 const replay = props.meetingId == null ? null : useMeetingReplay(props.meetingId)
 const past = computed(() => Boolean(replay?.active))
@@ -207,7 +255,7 @@ const styleBar = computed(() => {
   return fill === undefined && textColor === undefined ? null : { fill, textColor }
 })
 function setStyle(prop, value) {
-  for (const c of styleChanges(picked.value, prop, value)) commit({ kind: 'update', id: c.id, changes: c.changes })
+  for (const c of styleChanges(picked.value, prop, value)) edit({ kind: 'update', id: c.id, changes: c.changes })
 }
 
 // 선택 도구로 고른 요소에만 크기 조절 손잡이를 보여 준다.
@@ -252,9 +300,9 @@ function commitEdit() {
   if (ed.id === null) {
     if (!ed.text.trim()) return
     const { type, x, y, width, height, text } = ed
-    commit({ kind: 'create', element: { id: newId(), type, x, y, width, height, text } })
+    edit({ kind: 'create', element: { id: newId(), type, x, y, width, height, text } })
   } else if (ed.originalText !== ed.text && (live || els.value[rid(ed.id)])) {
-    commit({ kind: 'update', id: rid(ed.id), changes: { text: ed.text }, baseVersion: ed.version })
+    edit({ kind: 'update', id: rid(ed.id), changes: { text: ed.text }, baseVersion: ed.version })
   }
 }
 
@@ -437,7 +485,7 @@ function onPointerUp() {
 
   const r = resize.value
   resize.value = null
-  if (r?.changes && els.value[rid(r.id)]) commit({ kind: 'update', id: rid(r.id), changes: r.changes })
+  if (r?.changes && els.value[rid(r.id)]) edit({ kind: 'update', id: rid(r.id), changes: r.changes })
 
   const d = drag.value
   drag.value = null
@@ -447,7 +495,7 @@ function onPointerUp() {
     for (const id of d.ids) {
       const el = els.value[rid(id)]
       if (!el) continue
-      commit({
+      edit({
         kind: 'update',
         id: rid(id),
         changes: { x: Math.round(el.x + d.dx), y: Math.round(el.y + d.dy) },
@@ -460,6 +508,7 @@ function onPointerUp() {
   draft.value = null
   if (f?.type === 'stroke') {
     const element = strokeFromPoints(newId(), limitPoints(f.points))
+    record({ kind: 'create', element })
     if (live) live.endStroke(element)
     else commit({ kind: 'create', element })
   } else if (f?.type === 'arrow') {
@@ -467,12 +516,12 @@ function onPointerUp() {
     if (Math.hypot(f.x1 - f.x0, f.y1 - f.y0) < 8) return
     const from = [Math.round(f.x0), Math.round(f.y0)]
     const to = [Math.round(f.x1), Math.round(f.y1)]
-    commit({ kind: 'create', element: arrowFromPoints(newId(), from, to) })
+    edit({ kind: 'create', element: arrowFromPoints(newId(), from, to) })
   } else if (box) {
     // 거의 끌지 않았으면 클릭한 자리에 기본 크기로 만든다.
     const small = box.width < 5 && box.height < 5
     const shape = small ? { x: box.x, y: box.y, ...SIZE.shape } : box
-    commit({ kind: 'create', element: { id: newId(), type: f.type, ...roundBox(shape) } })
+    edit({ kind: 'create', element: { id: newId(), type: f.type, ...roundBox(shape) } })
   }
 }
 
@@ -485,7 +534,7 @@ function erase(id) {
   const el = els.value[id]
   if (!el || (live && !live.canEditVersioned(id))) return
   sel.value = sel.value.filter(x => rid(x) !== id)
-  commit({ kind: 'delete', id, baseVersion: el.version })
+  edit({ kind: 'delete', id, baseVersion: el.version })
 }
 
 function onDoubleClick(e) {
@@ -517,6 +566,12 @@ function onKeydown(e) {
       else zoomBy(what === 'in' ? ZOOM_STEP : 1 / ZOOM_STEP)
       return
     }
+  }
+  // Ctrl+Z: 되돌리기, Ctrl+Shift+Z·Ctrl+Y: 다시 실행. 내 조작만, 실시간 보드에서만.
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && ['z', 'y'].includes(e.key.toLowerCase())) {
+    e.preventDefault()
+    if (past.value || editing.value) return
+    return undoRedo(e.key.toLowerCase() === 'y' || e.shiftKey ? 'redo' : 'undo')
   }
   // Ctrl+A: 보드의 요소를 모두 고른다. 과거 보드에서도 된다.
   if (e.key.toLowerCase() === 'a' && (e.ctrlKey || e.metaKey) && !e.altKey) {
@@ -567,7 +622,7 @@ function restore() {
   const created = picked.map(el => restoredElement(el, { newId, exists: Boolean(els.value[el.id]) }))
   menu.value = null
   replay.goLive()
-  for (const element of created) commit({ kind: 'create', element })
+  for (const element of created) edit({ kind: 'create', element })
   tool.value = 'select'
   sel.value = created.map(el => el.id)
 }
@@ -635,6 +690,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
+  clearTimeout(undoNoticeTimer)
   void exitFullscreen()
   sizeObserver?.disconnect()
   clearTimeout(glideTimer)
@@ -659,6 +715,8 @@ const KEYS_HELP = [
   ['Ctrl + 휠', '확대, 축소'],
   ['Ctrl + ＋ / −', '확대, 축소'],
   ['Ctrl + 0', '100%로'],
+  ['Ctrl + Z', '되돌리기'],
+  ['Ctrl + Shift + Z', '다시 실행'],
   ['F', '전체화면'],
   ['Esc', '전체화면 끝내기'],
 ]
@@ -715,6 +773,7 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
         </button>
       </div>
       <p v-if="live?.notice.value" class="live-notice" role="alert">{{ live.notice.value }}</p>
+      <p v-else-if="undoNotice" class="live-notice" role="status">{{ undoNotice }}</p>
       <details v-if="live?.unsavedText.value.size" class="unsaved-text">
         <summary>저장되지 않은 본문 {{ live.unsavedText.value.size }}개</summary>
         <div v-for="[opId, text] in live.unsavedText.value" :key="opId">
