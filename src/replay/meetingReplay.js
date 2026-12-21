@@ -70,7 +70,7 @@ export const useMeetingReplay = meetingId => defineStore('replay:meeting:' + mee
   const error = ref(null)
   const past = ref(null) // 보고 있는 과거 순번. null이면 실시간 보드
   const unit = ref('event')
-  const selectedId = ref(null) // 과거 보드에서 고른 요소
+  const selectedIds = ref([]) // 과거 보드에서 고른 요소들 (가져오기 버튼과 우클릭 메뉴용)
   let request = 0
   let wanted = null // 불러오는 동안 누른 순번
 
@@ -87,14 +87,15 @@ export const useMeetingReplay = meetingId => defineStore('replay:meeting:' + mee
     }
   })
   const highlightSeq = computed(() => (active.value ? chatAt(events.value, past.value) : null))
-  const selected = computed(() => (selectedId.value ? board.value.elements?.[selectedId.value] ?? null : null))
+  const selected = computed(() => selectedIds.value.map(id => board.value.elements?.[id]).filter(Boolean))
   const errorMessage = computed(() => (error.value ? replayErrorMessage(error.value) : ''))
 
   // 타임라인 위치를 옮긴다. 끝까지 가면 실시간 보드로 돌아간다.
   function seek(seq) {
     const next = Math.max(0, Math.min(total.value, seq))
     past.value = next >= total.value ? null : next
-    if (selectedId.value && !board.value.elements?.[selectedId.value]) selectedId.value = null
+    // 그 시점 보드에 없는 요소는 선택에서 뺀다.
+    if (selectedIds.value.length) select(selectedIds.value)
   }
 
   async function load() {
@@ -120,7 +121,7 @@ export const useMeetingReplay = meetingId => defineStore('replay:meeting:' + mee
 
   // 그 순번 시점 보드를 연다(메시지 클릭, ?seq 근거 링크). 아직 받지 않은 순번이면 새로 받은 뒤 옮긴다.
   async function open(seq) {
-    selectedId.value = null
+    selectedIds.value = []
     if (loaded.value && !loading.value && seq <= total.value) return seek(seq)
     wanted = seq
     if (!loading.value) await load()
@@ -128,7 +129,7 @@ export const useMeetingReplay = meetingId => defineStore('replay:meeting:' + mee
 
   function goLive() {
     past.value = null
-    selectedId.value = null
+    selectedIds.value = []
   }
 
   // 회의 채팅 소켓과 조회로 받은 회의 이벤트를 이어 붙인다. 순번이 비면 처음부터 다시 받는다.
@@ -143,8 +144,9 @@ export const useMeetingReplay = meetingId => defineStore('replay:meeting:' + mee
     if (gap) void load()
   }
 
-  function select(id) {
-    selectedId.value = id && board.value.elements?.[id] ? id : null
+  // 고를 요소들을 정한다. 그 시점 보드에 있는 것만 남긴다.
+  function select(ids) {
+    selectedIds.value = [...new Set(ids)].filter(id => board.value.elements?.[id])
   }
 
   function reset() {
@@ -155,11 +157,11 @@ export const useMeetingReplay = meetingId => defineStore('replay:meeting:' + mee
     loading.value = false
     error.value = null
     past.value = null
-    selectedId.value = null
+    selectedIds.value = []
   }
 
   return {
-    events, loaded, loading, error, past, unit, selectedId,
+    events, loaded, loading, error, past, unit, selectedIds,
     total, active, pos, current, board, highlightSeq, selected, errorMessage,
     load, open, seek, goLive, ingest, select, reset,
   }

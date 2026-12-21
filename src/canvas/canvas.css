@@ -110,3 +110,4 @@ textarea.editor.text{font-weight:800;background:rgb(255 255 255/.7)}
 .el-pop .danger{color:#c62f3a}
 .timeline-error{top:auto!important;bottom:24px;display:flex;align-items:center;gap:10px;white-space:nowrap}
 .canvas-page .timeline-error button{padding:2px 10px;border:1px solid currentColor;background:white;font-size:13px}
+.marquee{position:absolute;z-index:3;border:1.5px dashed var(--ink);background:rgb(105 188 245/.12);border-radius:4px;pointer-events:none}
