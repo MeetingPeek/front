@@ -88,6 +88,10 @@
 .chat-app .meeting-members:hover { background: #f1f4f8; }
 .meeting-members .chat-avatar { width: 28px; height: 28px; font-size: 10px; }
 .meeting-members .chat-avatar + .chat-avatar { margin-left: -6px; }
+/* 접속 표시 (프로토타입 .avatar.on / .off) */
+.meeting-members .chat-avatar { position: relative; }
+.meeting-members .chat-avatar.on::after { content: ''; position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; border-radius: 50%; background: #2fbf71; border: 2px solid white; }
+.meeting-members .chat-avatar.off { opacity: .45; }
 .meeting-members .chat-icon { margin-left: 8px; }
 @media (max-width: 760px) {
   .chat-app .meeting-board-heading { padding: 0 10px; gap: 4px; }

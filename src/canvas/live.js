@@ -1,10 +1,11 @@
 // 회의 캔버스를 서버와 실시간으로 잇는다. 동기화(sync.js), 보내기(outbox.js), 커서와 펜(presence.js)을 소켓(socket.js)에 연결한다.
 // CanvasView가 meetingId를 받았을 때만 쓴다. 회의가 아닌 캔버스는 지금처럼 이 브라우저 안에서만 편집한다.
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { getCanvas, getEvents } from './api.js'
+import { getCanvas, getEvents, getParticipants } from './api.js'
 import { createCanvasSync } from './sync.js'
 import { createOutbox } from './outbox.js'
-import { createPresence, createStrokeSender } from './presence.js'
+import { createParticipants, createPresence, createStrokeSender } from './presence.js'
+import { useMeetingParticipants } from './participants.js'
 import { openMeetingSocket } from './socket.js'
 import { listMembers } from '../chat/api.js'
 
@@ -41,6 +42,22 @@ export function useLiveCanvas({ meetingId, workspaceId, store, token, me }) {
 
   const outbox = createOutbox({ send: body => socket.sendEdit(body), newOpId })
   const presence = createPresence({ me })
+  // 회의 접속자: 구독 직후 목록을 받고 JOIN/LEAVE로 맞춘다. 회의 헤더도 같은 목록을 본다.
+  const participants = createParticipants({ me })
+  const online = useMeetingParticipants(meetingId)
+  const showOnline = () => online.set(participants.list())
+  let participantRequest = 0
+  function loadParticipants() {
+    const id = ++participantRequest
+    participants.begin()
+    getParticipants(token, meetingId)
+      .then(list => list.map(p => p.userId), () => [])
+      .then(ids => {
+        if (id !== participantRequest) return
+        participants.load(ids)
+        showOnline()
+      })
+  }
   const lastMine = new Map() // 요소 ID → { at, keys } 내가 마지막으로 바꾼 속성
 
   function onEvent(event) {
@@ -82,6 +99,7 @@ export function useLiveCanvas({ meetingId, workspaceId, store, token, me }) {
       status.value = 'live'
       presence.clear()
       presenceRev.value += 1
+      loadParticipants()
       if (!started) {
         started = true
         sync.start().then(afterSync, e => {
@@ -99,6 +117,7 @@ export function useLiveCanvas({ meetingId, workspaceId, store, token, me }) {
     },
     onEvent: event => sync.receive(event).then(afterSync),
     onPreview(live) {
+      if (participants.handle(live)) showOnline()
       if (presence.handle(live)) presenceRev.value += 1
     },
     onAck(message) {
@@ -135,6 +154,8 @@ export function useLiveCanvas({ meetingId, workspaceId, store, token, me }) {
     clearTimeout(noticeTimer)
     sync.stop()
     socket.close()
+    participantRequest += 1
+    online.reset()
   }
 
   onBeforeUnmount(() => {
