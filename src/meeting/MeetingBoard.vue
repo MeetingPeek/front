@@ -54,4 +54,5 @@ onBeforeUnmount(() => { active = false })
       <CanvasView :workspace-id="roomId" :meeting-id="meeting.meetingId" :user-id="userId" />
     </section>
   </section>
+  <slot v-if="meeting && !loading && !error" name="chat" :meeting="meeting" />
 </template>
