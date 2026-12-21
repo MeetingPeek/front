@@ -1,9 +1,10 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { history } from './api.js'
 import { getMeetingEvents } from '../meeting/api.js'
 import { openChatSocket } from './socket.js'
 import ChatIcon from './ChatIcon.vue'
+import { useMeetingReplay } from '../replay/meetingReplay.js'
 
 const props = defineProps({
   title: { type: String, default: '공용 채팅' },
@@ -37,6 +38,10 @@ let syncingMeeting = false
 const pendingSequences = new Set()
 
 const isMeeting = computed(() => props.meetingId !== null)
+// 회의 채팅이면 메시지를 눌러 그때 보드를 본다(F-015). 복기 위치에 맞는 메시지는 강조한다.
+const replay = props.meetingId === null ? null : useMeetingReplay(props.meetingId)
+const highlighted = computed(() => replay?.highlightSeq ?? null)
+const openAt = message => replay?.open(message.seq)
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long' })
 const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const memberNames = computed(() => new Map(props.members.map(member => [member.userId, member.nickname])))
@@ -236,6 +241,13 @@ onMounted(() => {
   })
 })
 
+// 타임라인을 움직이면 강조된 메시지가 보이도록 채팅을 따라 내린다.
+watch(highlighted, async seq => {
+  if (seq == null) return
+  await nextTick()
+  log.value?.querySelector(`[data-seq="${seq}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+})
+
 onBeforeUnmount(() => {
   closing = true
   clearTimeout(sendTimer)
@@ -269,20 +281,27 @@ onBeforeUnmount(() => {
       <section v-for="day in days" :key="day.date" :aria-label="day.date">
         <div class="conversation-date">{{ day.date === dateFormat.format(new Date()) ? '오늘' : day.date }}</div>
         <div v-for="message in day.messages" :key="message.payload.messageId" class="conversation-message"
-          :class="{ 'message-mine': message.who === user.userId }">
+          :class="{ 'message-mine': message.who === user.userId, 'message-focus': highlighted === message.seq }"
+          :data-seq="isMeeting ? message.seq : null">
           <span v-if="message.who !== user.userId" class="chat-avatar" aria-hidden="true">{{ sender(message.who).slice(-2) }}</span>
           <div class="message-content">
             <div class="message-byline">
               <b>{{ sender(message.who) }}</b>
               <time :datetime="message.at">{{ timeFormat.format(new Date(message.at)) }}</time>
             </div>
-            <p class="message-bubble">{{ message.payload.content }}</p>
+            <button v-if="replay" type="button" class="message-bubble message-replay"
+              :aria-current="highlighted === message.seq ? 'true' : null"
+              :title="timeFormat.format(new Date(message.at)) + ' 당시 보드 보기'"
+              :aria-label="`${message.payload.content} (${timeFormat.format(new Date(message.at))} 당시 보드 보기)`"
+              @click="openAt(message)">{{ message.payload.content }}</button>
+            <p v-else class="message-bubble">{{ message.payload.content }}</p>
           </div>
         </div>
       </section>
     </div>
 
     <button v-if="showLatest" type="button" class="chat-outline latest-message" @click="jumpToLatest">최신 메시지 보기</button>
+    <p v-if="replay && !replay.active && messages.size" class="replay-hint">메시지를 누르면 당시 보드를 볼 수 있어요</p>
     <p v-if="sendError" class="send-error" role="alert">{{ sendError }}</p>
     <form class="conversation-composer" @submit.prevent="send">
       <textarea v-model="draft" rows="1" maxlength="4000" placeholder="메시지 입력..." aria-label="메시지"

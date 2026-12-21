@@ -1,15 +1,15 @@
 <script setup>
 // 회의 복기 화면 (WBS 3.8, F-015). 지금은 예시 회의로 동작하고, 서버 연동 뒤에는 회의 이벤트 조회 결과를 넣는다.
 // 메시지를 누르거나 타임라인을 움직이면 그 순번까지 적용한 보드를 읽기 전용으로 보여 준다.
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, ref } from 'vue'
 import CanvasElement from '../canvas/CanvasElement.vue'
-import { UNITS, boardAt, checkEvents, position, step } from './events.js'
+import { boardAt, checkEvents } from './events.js'
+import ReplayTimeline from './ReplayTimeline.vue'
 import { SAMPLE_EVENTS, SAMPLE_MEETING } from './sample.js'
 import '../canvas/canvas.css'
 import './replay.css'
 
 const BOARD = { width: 2000, height: 1200 }
-const PLAY_MS = 1200
 const KIND = { CHAT: '채팅', ELEMENT_CREATE: '추가', ELEMENT_UPDATE: '수정', ELEMENT_DELETE: '삭제' }
 const TYPE_NAME = { MEMO: '메모', NOTE: '메모', TEXT: '텍스트', RECT: '사각형', ELLIPSE: '원', ARROW: '화살표', STROKE: '펜' }
 
@@ -25,7 +25,6 @@ try {
 const total = events.length
 const pos = ref(total) // 끝이면 현재 보드
 const unit = ref('event')
-const timer = ref(null)
 
 const history = computed(() => pos.value < total)
 const current = computed(() => events[pos.value - 1] ?? null)
@@ -49,33 +48,12 @@ function describe(e) {
   return `${nameOf(e.who)} ${TYPE_NAME[elementType[e.el]] ?? '요소'} ${KIND[e.type]}`
 }
 
-const label = computed(() => `${position(events, unit.value, pos.value)} · ${history.value ? describe(current.value) : '현재'}`)
 const stamp = computed(() => (current.value ? timeOf(current.value.at) : '시작'))
 
-function stop() {
-  clearInterval(timer.value)
-  timer.value = null
-}
-
+// 메시지나 "현재로 돌아가기"로 옮기면 타임라인이 위치 변화를 보고 재생을 멈춘다.
 function seek(seq) {
-  stop()
   pos.value = Math.max(0, Math.min(total, seq))
 }
-
-function move(dir) {
-  seek(step(events, unit.value, pos.value, dir))
-}
-
-function togglePlay() {
-  if (timer.value) return stop()
-  if (pos.value >= total) pos.value = 0
-  timer.value = setInterval(() => {
-    pos.value += 1
-    if (pos.value >= total) stop()
-  }, PLAY_MS)
-}
-
-onBeforeUnmount(stop)
 </script>
 
 <template>
@@ -111,44 +89,7 @@ onBeforeUnmount(stop)
           </div>
         </div>
 
-        <div class="timeline">
-          <div class="units" role="group" aria-label="넘기는 단위">
-            <button
-              v-for="(u, key) in UNITS"
-              :key="key"
-              type="button"
-              :class="{ active: unit === key }"
-              :aria-pressed="unit === key"
-              :title="u.tip"
-              @click="unit = key"
-            >{{ u.label }}</button>
-          </div>
-          <button type="button" class="play" :disabled="!total" :aria-label="timer ? '정지' : '복기 재생'" :title="timer ? '정지' : '복기 재생'" @click="togglePlay">
-            <svg v-if="timer" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg>
-            <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>
-          </button>
-          <button type="button" :disabled="!pos" :aria-label="'이전 ' + UNITS[unit].name" :title="'이전 ' + UNITS[unit].name" @click="move(-1)">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-          </button>
-          <div class="scrubber">
-            <input
-              type="range"
-              min="0"
-              :max="total"
-              step="1"
-              :value="pos"
-              :disabled="!total"
-              aria-label="통합 이벤트 순번"
-              :aria-valuetext="`${pos}/${total} · ${stamp} ${describe(current)}`"
-              @input="seek(+$event.target.value)"
-            >
-            <span class="stamp" :style="{ '--progress': total ? pos / total : 0 }" aria-hidden="true">{{ stamp }}</span>
-          </div>
-          <button type="button" :disabled="pos >= total" :aria-label="'다음 ' + UNITS[unit].name" :title="'다음 ' + UNITS[unit].name" @click="move(1)">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-          </button>
-          <b>{{ label }}</b>
-        </div>
+        <ReplayTimeline v-model:pos="pos" v-model:unit="unit" :events="events" :describe="describe" />
       </section>
 
       <aside class="replay-chat" aria-label="회의 채팅">

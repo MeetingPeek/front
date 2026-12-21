@@ -75,3 +75,9 @@
   .meeting-board { flex-basis: 46%; }
   .meeting-board-heading { padding-inline: 8px; gap: 6px; min-height: 42px; }
 }
+
+/* 복기: 실시간 보드는 숨긴 채 살려 두고 같은 자리에 읽기 전용 보드를 띄운다 */
+.meeting-live { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.meeting-live .canvas-page, .workspace-canvas .meeting-replay { height: 100%; flex: 1; }
+.chat-app .replay-toggle { margin-left: auto; flex: none; min-height: 34px; padding: 5px 12px; font-size: 13px; }
+.chat-app .replay-toggle.replay-on { background: var(--chat-yellow); border-color: var(--chat-ink); }

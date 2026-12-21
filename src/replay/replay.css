@@ -60,3 +60,16 @@
   .replay .timeline{gap:2px;font-size:12px;padding-right:5px;width:94%}
   .replay .timeline b{min-width:96px}
 }
+
+/* 실제 회의 복기: 회의 보드 자리에 겹쳐 보인다 */
+.meeting-replay .board.locked .el{cursor:pointer}
+.meeting-replay .el.selected:is(.memo,.text){outline:3px dashed var(--ink);outline-offset:5px}
+.meeting-replay .el.selected .ink,.meeting-replay .el.selected .shape{stroke:var(--ink);stroke-dasharray:6 5;stroke-width:4}
+.replay-note{position:absolute;z-index:3;top:84px;left:50%;translate:-50% 0;width:min(90%,420px);margin:0;padding:10px 16px;border-radius:12px;
+  background:white;border:1px solid var(--line);text-align:center;color:var(--muted);font-weight:600}
+.meeting-replay .replay-error{display:flex;align-items:center;gap:10px;white-space:nowrap}
+.meeting-replay .replay-error button{padding:2px 10px;border:1px solid currentColor;background:white;font-size:13px}
+.restore-bar{position:absolute;z-index:3;top:84px;left:50%;translate:-50% 0;display:flex;align-items:center;gap:8px;white-space:nowrap;
+  padding:6px 6px 6px 16px;border:var(--edge);border-radius:15px;box-shadow:var(--shadow);background:white;font-weight:600}
+.restore-bar .primary{background:var(--sun);border:var(--edge);padding:6px 14px}
+.restore-bar button:not(.primary){padding:6px}

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useCanvasStore, useMeetingCanvas, useWorkspaceCanvas } from './store.js'
 import { arrowFromPoints, limitPoints, pathData, strokeFromPoints } from './ops.js'
 import { useLiveCanvas } from './live.js'
@@ -10,6 +10,7 @@ import { TOOL_BY_KEY } from './tools.js'
 import { handlesFor, resizeChanges } from './geometry.js'
 import CanvasToolbar from './CanvasToolbar.vue'
 import CanvasElement from './CanvasElement.vue'
+import { restoredElement } from '../replay/meetingReplay.js'
 import './canvas.css'
 
 const BOARD = { width: 2000, height: 1200 }
@@ -25,6 +26,8 @@ const props = defineProps({
   userId: { type: Number, default: null },
   // 회의 캔버스면 서버와 실시간으로 맞춘다(live.js). 없으면 이 브라우저 안에서만 편집한다.
   meetingId: { type: Number, default: null },
+  // 복기 화면이 위에 떠 있는 동안. 보드는 뒤에서 실시간으로 계속 맞추지만 단축키로 편집되지 않게 막는다.
+  paused: { type: Boolean, default: false },
 })
 const auth = useAuthStore()
 const live = props.meetingId == null ? null : useLiveCanvas({
@@ -278,6 +281,7 @@ function onDoubleClick(e) {
 // --- 단축키 ---
 
 function onKeydown(e) {
+  if (props.paused) return
   if (e.target.closest?.('textarea, input') || e.ctrlKey || e.metaKey || e.altKey) return
   if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId.value) {
     e.preventDefault()
@@ -290,6 +294,25 @@ function onKeydown(e) {
   const next = TOOL_BY_KEY[e.key.toLowerCase()]
   if (next) tool.value = next
 }
+
+// 복기로 들어가면 쓰던 메모는 저장하고, 끌던 것과 선택은 내려놓는다.
+watch(() => props.paused, paused => {
+  if (!paused) return
+  commitEdit()
+  onPointerUp()
+  selectedId.value = null
+})
+
+// 복기에서 고른 과거 요소를 현재 보드에 새 요소로 만든다(F-018). 새 생성 이벤트로 기록되고 과거 기록은 그대로다.
+// 같은 요소가 아직 보드에 있으면 겹치지 않게 restoredElement가 조금 비켜 놓는다.
+function restore(el) {
+  const element = restoredElement(el, { newId, exists: Boolean(els.value[el.id]) })
+  commit({ kind: 'create', element })
+  tool.value = 'select'
+  selectedId.value = element.id
+  return element.id
+}
+defineExpose({ restore })
 
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => {

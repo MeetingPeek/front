@@ -282,7 +282,7 @@ async function logout() {
             :is-workspace-owner="(members.find(member => member.owner)?.userId ?? room.ownerId) === auth.user.userId"
             @expired="expire" @workspace-changed="refreshWorkspace" />
           <MeetingBoard v-else-if="meetingId !== null" :key="roomId + ':' + meetingId"
-            :room-id="roomId" :meeting-id="meetingId" :token="auth.token" :user-id="auth.user.userId"
+            :room-id="roomId" :meeting-id="meetingId" :token="auth.token" :user-id="auth.user.userId" :members="members"
             @expired="expire" @workspace-changed="refreshWorkspace">
             <template #chat="{ meeting }">
               <ChatPanel title="회의 채팅" :room-id="roomId" :meeting-id="meeting.meetingId"
