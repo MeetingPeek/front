@@ -120,7 +120,7 @@ test('새 내용이 없으면 AI를 부르지 않는다', async () => {
 
 test('요약은 범위별로 보관하고 근거를 보고 돌아와도 다시 부르지 않는다', async () => {
   const { server, peek, replay, catchUp } = await entered({
-    catchUp: () => sse(frame('item', item('OPEN', '만료 시간', 5)), frame('item', item('DECISION', '구글만', 3, 4)), frame('done', { untilSeq: 5 })),
+    catchUp: () => sse(frame('headline', { headline: '구글로 시작해요' }), frame('item', item('OPEN', '만료 시간', 5)), frame('item', item('DECISION', '구글만', 3, 4)), frame('done', { untilSeq: 5 })),
   })
   peek.show('catch-up')
   await catchUp.show()
@@ -139,6 +139,7 @@ test('요약은 범위별로 보관하고 근거를 보고 돌아와도 다시 �
   assert.equal(replay.active, false)
   assert.equal(peek.view, 'catch-up')
   assert.equal(catchUp.result.items.length, 2)
+  assert.equal(catchUp.result.headline, '구글로 시작해요')
   await catchUp.show('all')
   await catchUp.show('seen')
   assert.deepEqual(server.summaries, [2, 0])

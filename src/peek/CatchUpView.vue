@@ -23,6 +23,7 @@ void catchUp.show()
       @click="catchUp.show(id)">{{ label }}</button>
   </div>
   <template v-if="catchUp.groups.length">
+    <h3 v-if="catchUp.result.headline">{{ catchUp.result.headline }}</h3>
     <p class="peek-guide">누르면 그때의 대화와 보드로 이동해요.</p>
     <PeekSources :meeting-id="meetingId" :groups="catchUp.groups" :time-of="timeOf" />
   </template>
