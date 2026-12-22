@@ -1,50 +1,119 @@
 .workspace-rail {
-  flex: 0 0 72px;
+  --rail-width: 72px;
+  --tile: 44px;
+  flex: none;
+  width: var(--rail-width);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 16px 6px 20px;
-  overflow: auto;
+  overflow: hidden;
   background: var(--subtle);
   border-right: 1px solid var(--line);
+  transition: width .18s ease-out;
 }
+.workspace-rail.expanded { --rail-width: 220px; }
 
-.rail-group { display: grid; justify-items: center; gap: 12px; }
+.rail-list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 6px 12px;
+  overflow: hidden auto;
+}
+.rail-group { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 12px; }
 .rail-group + .rail-group { border-top: 1px solid var(--line-strong); padding-top: 12px; }
 
-.workspace-rail .workspace-tile {
+/* 한 줄: 접으면 타일만, 펼치면 타일과 이름 */
+.workspace-rail .rail-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.rail-item:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.workspace-tile {
   flex: none;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
+  width: var(--tile);
+  height: var(--tile);
   border: var(--edge);
   border-radius: 14px;
-  color: var(--ink);
-  font: inherit;
   font-weight: 800;
-  text-decoration: none;
-  cursor: pointer;
   transition: translate .12s;
 }
-
-.workspace-tile:hover { translate: 0 -2px; }
-.workspace-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.workspace-tile.selected { box-shadow: var(--shadow); }
+.rail-item:hover .workspace-tile { translate: 0 -2px; }
+.rail-item.selected .workspace-tile { box-shadow: var(--shadow); }
 .tile-sun { background: var(--sun); }
 .tile-sky { background: var(--sky); }
 .tile-mint { background: var(--mint); }
 .tile-pink { background: var(--pink); }
-.workspace-rail .tile-add { background: white; border: 1px dashed var(--line-strong); color: var(--muted); }
-.workspace-rail .direct-tile { position: relative; background: var(--sun); border-radius: 50%; font-size: 12px; }
+.tile-add { background: white; border: 1px dashed var(--line-strong); color: var(--muted); }
+.direct-tile { position: relative; background: var(--sun); border-radius: 50%; font-size: 12px; }
 /* 1:1 채팅 안 읽은 메시지 수 */
 .rail-badge { position: absolute; top: -6px; right: -8px; min-width: 20px; height: 20px; padding: 0 5px; display: grid; place-items: center;
   border: 2px solid var(--subtle); border-radius: 10px; background: var(--badge); color: white; font-size: 11px; font-weight: 800; line-height: 1; }
 
+/* 펼친 상태 */
+.expanded .rail-group { gap: 4px; }
+.workspace-rail.expanded .rail-item { width: 100%; padding: 5px 8px 5px 7px; }
+.workspace-rail.expanded .rail-item:is(:hover, .selected) { background: var(--hover); }
+.expanded .rail-item:focus-visible { outline-offset: -2px; }
+.rail-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; font-weight: 600; }
+.rail-action .rail-name { color: var(--muted); }
+
+/* 칸보다 긴 이름: 올렸을 때만 끝까지 갔다가 돌아온다 */
+.rail-name.sliding { text-overflow: clip; }
+.rail-name.sliding > span { display: inline-block; vertical-align: top; animation: rail-name-slide var(--slide-time) .3s linear infinite alternate; }
+@keyframes rail-name-slide {
+  0%, 15% { transform: none; }
+  85%, 100% { transform: translateX(var(--slide)); }
+}
+
+/* 아래쪽 펼치기 버튼: 캔버스의 단축키 도움말 버튼처럼 작고 흐리게, 왼쪽 줄에 올렸을 때만 보인다.
+   넓어지는 쪽인 오른쪽 가장자리에 붙인다 */
+.workspace-rail .rail-toggle {
+  flex: none;
+  align-self: flex-end;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 28px;
+  margin: 4px 6px 12px 0;
+  padding: 0;
+  border: 1px solid rgb(10 24 49 / .35);
+  border-radius: 8px;
+  background: rgb(255 255 255 / .5);
+  color: rgb(10 24 49 / .55);
+  opacity: 0;
+  transition: opacity .16s;
+}
+.workspace-rail:is(:hover, :focus-within) .rail-toggle { opacity: .6; }
+.workspace-rail .rail-toggle:is(:hover, :focus-visible) { opacity: 1; }
+.rail-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.expanded .rail-toggle svg { rotate: 180deg; }
+/* 올리기가 없는 터치 화면에서는 늘 보인다 */
+@media (hover: none) { .workspace-rail .rail-toggle { opacity: .6; } }
+
 @media (max-width: 760px) {
-  .workspace-rail { flex-basis: 54px; }
-  .workspace-rail .workspace-tile { width: 36px; height: 36px; }
-  .workspace-rail .workspace-tile:not(.direct-tile) { border-radius: 10px; }
+  .workspace-rail { --rail-width: 54px; --tile: 36px; }
+  .workspace-rail.expanded { --rail-width: 168px; }
+  .workspace-tile:not(.direct-tile) { border-radius: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-rail, .rail-toggle { transition: none; }
+  /* 움직이는 대신 줄을 바꿔 다 보여 준다 */
+  .rail-name.sliding { white-space: normal; overflow-wrap: anywhere; }
+  .rail-name.sliding > span { display: inline; animation: none; }
 }
