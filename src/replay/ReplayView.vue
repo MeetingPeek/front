@@ -3,15 +3,17 @@
 // 메시지를 누르거나 타임라인을 움직이면 그 순번까지 적용한 보드를 읽기 전용으로 보여 준다.
 import { computed, ref } from 'vue'
 import CanvasElement from '../canvas/CanvasElement.vue'
+import { stacked } from '../canvas/layers.js'
 import { boardAt, checkEvents } from './events.js'
 import ReplayTimeline from './ReplayTimeline.vue'
+import { timeReader } from './time.js'
 import { SAMPLE_EVENTS, SAMPLE_MEETING } from './sample.js'
 import '../canvas/canvas.css'
 import './replay.css'
 
 const BOARD = { width: 2000, height: 1200 }
 const KIND = { CHAT: '채팅', ELEMENT_CREATE: '추가', ELEMENT_UPDATE: '수정', ELEMENT_DELETE: '삭제' }
-const TYPE_NAME = { MEMO: '메모', NOTE: '메모', TEXT: '텍스트', RECT: '사각형', ELLIPSE: '원', ARROW: '화살표', STROKE: '펜' }
+const TYPE_NAME = { MEMO: '메모', NOTE: '메모', TEXT: '텍스트', RECT: '사각형', ELLIPSE: '원', DIAMOND: '마름모', ARROW: '화살표', STROKE: '펜' }
 
 const meeting = SAMPLE_MEETING
 let events = []
@@ -30,7 +32,8 @@ const history = computed(() => pos.value < total)
 const current = computed(() => events[pos.value - 1] ?? null)
 const board = computed(() => {
   try {
-    return { ...boardAt(events, pos.value), error: null }
+    const now = boardAt(events, pos.value)
+    return { ...now, list: stacked(now.list), error: null }
   } catch (e) {
     return { list: [], error: e }
   }
@@ -41,14 +44,14 @@ const messages = computed(() => events.filter(e => e.type === 'CHAT'))
 const elementType = Object.fromEntries(events.filter(e => e.type === 'ELEMENT_CREATE').map(e => [e.el, e.payload.type]))
 
 const nameOf = id => meeting.members[id] ?? `사용자 ${id}`
-const timeOf = at => new Date(at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
+const timeOf = timeReader(events)
 function describe(e) {
   if (!e) return '시작'
   if (e.type === 'CHAT') return `${nameOf(e.who)} 채팅`
   return `${nameOf(e.who)} ${TYPE_NAME[elementType[e.el]] ?? '요소'} ${KIND[e.type]}`
 }
 
-const stamp = computed(() => (current.value ? timeOf(current.value.at) : '시작'))
+const stamp = computed(() => (current.value ? timeOf(current.value.at).text : '시작'))
 
 // 메시지나 "현재로 돌아가기"로 옮기면 타임라인이 위치 변화를 보고 재생을 멈춘다.
 function seek(seq) {
@@ -67,7 +70,7 @@ function seek(seq) {
       <section class="canvas dots" aria-label="회의 보드">
         <div class="replay-mode" role="status">
           <template v-if="history">
-            <b>{{ stamp }} · 읽기 전용</b>
+            <b>{{ stamp }}<small>읽기 전용</small></b>
             <button type="button" class="primary" @click="seek(total)">현재로 돌아가기</button>
           </template>
           <b v-else>현재 보드</b>
@@ -103,11 +106,11 @@ function seek(seq) {
           >
             <i :class="['avatar', m.who === meeting.me ? 'blue' : 'yellow']" aria-hidden="true">{{ nameOf(m.who).slice(-2) }}</i>
             <div>
-              <b>{{ nameOf(m.who) }}</b> <small>{{ timeOf(m.at) }}</small>
+              <b>{{ nameOf(m.who) }}</b> <small>{{ timeOf(m.at).text }}</small>
               <button
                 type="button"
                 :class="['bubble', { focus: history && current?.seq === m.seq }]"
-                :title="timeOf(m.at) + ' 보드 보기'"
+                :title="timeOf(m.at).text + ' 보드 보기'"
                 @click="seek(m.seq)"
               >{{ m.payload.content }}</button>
             </div>

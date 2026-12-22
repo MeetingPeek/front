@@ -14,18 +14,18 @@ test('create는 기본값을 채워 요소를 만들고 version 0으로 시작�
   const store = freshStore()
   store.apply({ kind: 'create', element: { id: 'm1', type: 'memo', x: 10, y: 20, text: '안녕' } })
   assert.deepEqual(store.elements.m1, {
-    id: 'm1', type: 'memo', x: 10, y: 20, width: 0, height: 0, text: '안녕',
+    id: 'm1', type: 'memo', x: 10, y: 20, width: 0, height: 0, z: 0, text: '안녕',
     fontSize: 19, textAlign: 'center', textColor: 'ink', fill: 'yellow', version: 0,
   })
   assert.equal(store.list.length, 1)
 })
 
-test('F-011 요소 종류: 메모, 텍스트, 사각형, 원, 화살표, 펜', () => {
+test('F-011 요소 종류: 메모, 텍스트, 사각형, 원, 마름모, 화살표, 펜', () => {
   const store = freshStore()
-  for (const type of ['memo', 'text', 'rect', 'ellipse', 'arrow', 'stroke']) {
+  for (const type of ['memo', 'text', 'rect', 'ellipse', 'diamond', 'arrow', 'stroke']) {
     store.apply({ kind: 'create', element: { id: type, type } })
   }
-  assert.deepEqual(store.list.map(el => el.type), ['memo', 'text', 'rect', 'ellipse', 'arrow', 'stroke'])
+  assert.deepEqual(store.list.map(el => el.type), ['memo', 'text', 'rect', 'ellipse', 'diamond', 'arrow', 'stroke'])
   // 종류마다 자기 속성만 갖는다.
   assert.equal(store.elements.rect.fill, 'white')
   assert.equal('text' in store.elements.rect, false)
@@ -119,7 +119,7 @@ test('DB 행(canvas_element)과 오가도 같은 요소가 된다', () => {
   const memoRow = toRow(store.elements.m)
   assert.deepEqual(memoRow, {
     type: 'memo',
-    data: { x: 1, y: 2, width: 3, height: 4, text: '메모', fontSize: 19, textAlign: 'center', textColor: 'ink', fill: 'pink' },
+    data: { x: 1, y: 2, width: 3, height: 4, z: 0, text: '메모', fontSize: 19, textAlign: 'center', textColor: 'ink', fill: 'pink' },
     version: 0,
   })
   assert.equal('points' in toRow(store.elements.a).data, true)

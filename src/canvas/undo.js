@@ -8,7 +8,13 @@ import { SCHEMA, clone } from './schema.js'
 
 export const UNDO_LIMIT = 50
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+// 화살표 연결은 서버를 거치면 키 순서와 도형 ID(임시 → 서버 번호)가 달라질 수 있다. 붙은 점으로 비교하고, ID는 둘 다 서버 번호일 때만 본다.
+const isServerId = id => /^\d+$/.test(String(id))
+function same(a, b) {
+  if (a?.elementId == null || b?.elementId == null) return JSON.stringify(a) === JSON.stringify(b)
+  const ids = [a.elementId, b.elementId].map(String)
+  return a.x === b.x && a.y === b.y && (ids[0] === ids[1] || !ids.every(isServerId))
+}
 const pick = (el, keys) => Object.fromEntries(keys.map(k => [k, clone(el[k])]))
 
 // 지운 요소를 다시 만들 때 쓸 모습: 그 종류의 속성만 담는다(버전, 작성자 같은 서버 값은 빼고).

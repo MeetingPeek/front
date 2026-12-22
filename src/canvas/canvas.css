@@ -26,17 +26,19 @@
 .tools button.active{background:var(--sun);border:var(--edge);padding:6px}
 .tools button:last-child:not(.primary){border-left:1px solid var(--line-strong);border-radius:0 8px 8px 0}
 
+@media (max-width:480px){.tools:not(.history-bar){gap:2px}.canvas-page .tools:not(.history-bar) button{min-width:34px;padding:6px}}
+
 /* 도구별 커서 */
 .tool-select :is(.el,.shape,.hit){cursor:grab}
 .tool-memo,.tool-text{cursor:text}
-.tool-rect,.tool-ellipse,.tool-arrow,.tool-pen{cursor:crosshair}
+.tool-rect,.tool-ellipse,.tool-diamond,.tool-arrow,.tool-pen{cursor:crosshair}
 .tool-eraser,.tool-eraser .el{cursor:cell}
 
 /* 요소: 모두 왼쪽 위 기준 절대 위치. 도형과 선은 안쪽 svg로 그립니다. */
 .el{position:absolute}
 .el svg{display:block;overflow:visible}
-.el:is(.rect,.ellipse,.arrow,.stroke){pointer-events:none}
-.el .shape{stroke:var(--ink);stroke-width:3;pointer-events:visiblePainted}
+.el:is(.rect,.ellipse,.diamond,.arrow,.stroke){pointer-events:none}
+.el .shape{stroke:var(--ink);stroke-width:3;stroke-linejoin:round;pointer-events:visiblePainted}
 .el .ink,.draft .ink{fill:none;stroke:var(--ink);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
 .el .hit{fill:none;stroke:transparent;stroke-width:16;stroke-linecap:round;pointer-events:stroke}
 
@@ -52,10 +54,14 @@
 
 /* 그리는 중 미리보기 */
 .draft{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
-.draft rect,.draft ellipse{fill:rgb(105 188 245/.12);stroke:var(--ink);stroke-width:2;stroke-dasharray:7 6}
+.draft :is(rect,ellipse,polygon){fill:rgb(105 188 245/.12);stroke:var(--ink);stroke-width:2;stroke-dasharray:7 6}
 
-/* 메모, 텍스트 입력창 */
-textarea.editor{margin:0;border:0;outline:3px solid var(--sky);outline-offset:3px;resize:none;font:inherit;color:inherit;user-select:text}
+/* 화살표가 붙을 수 있는 점과 지금 붙은 점 */
+.draft .anchor{fill:white;stroke:var(--sky);stroke-width:2;vector-effect:non-scaling-stroke}
+.draft .anchor.on{fill:var(--sun);stroke:var(--ink)}
+
+/* 메모, 텍스트 입력창. 글씨가 커서 정한 높이를 넘으면 입력창도 따라 커진다 */
+textarea.editor{margin:0;border:0;outline:3px solid var(--sky);outline-offset:3px;resize:none;field-sizing:content;font:inherit;color:inherit;user-select:text}
 textarea.editor.memo{font-weight:800;padding:40px 12px 12px}
 textarea.editor.text{font-weight:800;background:rgb(255 255 255/.7)}
 
@@ -64,14 +70,18 @@ textarea.editor.text{font-weight:800;background:rgb(255 255 255/.7)}
 .canvas-page .keys button{width:20px;height:20px;padding:0;border:1px solid rgb(10 24 49/.35);border-radius:50%;background:rgb(255 255 255/.5);
   color:rgb(10 24 49/.55);font-size:11px;opacity:.6}
 .keys:is(:hover,:focus-within) button{opacity:1}
-.keys dl{position:absolute;top:0;left:0;margin:0;padding:30px 12px 10px;min-width:230px;display:grid;grid-template-columns:auto 1fr;gap:5px 12px;align-items:center;
+.keys-list{position:absolute;top:0;left:0;padding:32px 16px 14px;width:max-content;display:grid;grid-template-columns:auto auto;gap:16px 28px;align-items:start;
   background:rgb(255 255 255/.82);backdrop-filter:blur(8px);border:1px solid rgb(10 24 49/.18);border-radius:12px;font-size:12px;
   transform-origin:top left;scale:.2;opacity:0;pointer-events:none;transition:scale .16s ease-out,opacity .16s;z-index:-1}
-.keys:is(:hover,:focus-within) dl{scale:1;opacity:1;pointer-events:auto}
-.keys dt{white-space:nowrap}.keys dd{margin:0;color:rgb(10 24 49/.75)}
+.keys:is(:hover,:focus-within) .keys-list{scale:1;opacity:1;pointer-events:auto}
+.keys-list b{display:block;margin-bottom:7px;font-size:13px}
+.keys dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:5px 12px;align-items:center}
+.keys dt,.keys dd{white-space:nowrap}
+.keys dd{margin:0;color:rgb(10 24 49/.75)}
 .keys i{font-style:normal;margin:0 3px;color:rgb(10 24 49/.5)}
 .keys kbd{font:inherit;font-size:11px;padding:1px 5px;border:1px solid rgb(10 24 49/.25);border-bottom-width:2px;border-radius:5px;background:rgb(255 255 255/.6)}
-@media (prefers-reduced-motion:reduce){.keys dl{transition:none}}
+@media (max-width:900px){.keys-list{grid-template-columns:auto;gap:12px}}
+@media (prefers-reduced-motion:reduce){.keys-list{transition:none}}
 
 /* 크기 조절 손잡이: 박스는 네모, 화살표 끝점은 동그라미 */
 .handle{position:absolute;z-index:3;width:12px;height:12px;translate:-50% -50%;background:white;border:2px solid var(--ink);border-radius:3px}
@@ -97,7 +107,9 @@ textarea.editor.text{font-weight:800;background:rgb(255 255 255/.7)}
   font-size:12px;font-weight:700;white-space:nowrap}
 
 /* 회의 복기 (prototype-site/style.css의 .tools b, .el-history, .el-pop, .locked을 옮김) */
-.tools.history-bar b{padding:0 12px}
+.tools.history-bar{align-items:center}
+.tools.history-bar b{padding:0 12px;line-height:1.35;text-align:center}
+.tools.history-bar small{display:block;font-size:12px;font-weight:500;color:var(--muted)}
 .tools.history-bar .primary{background:var(--sun);border:var(--edge);padding:6px 14px;min-width:0}
 .viewport.panning,.viewport.panning .el{cursor:grabbing}
 /* 커서, 손잡이, 메뉴는 확대해도 늘 같은 크기로 보인다(FigJam과 같다). */
@@ -114,7 +126,7 @@ textarea.editor.text{font-weight:800;background:rgb(255 255 255/.7)}
 .el-restore{position:absolute;z-index:4;width:20px;height:20px;margin:-13px 0 0 -7px;padding:0!important;border:1.5px solid var(--ink)!important;border-radius:50%!important;
   background:white!important;box-shadow:1px 1px var(--ink)}
 /* 보드(.board)는 폭이 0이라, 그 안의 메뉴는 폭을 정해 주지 않으면 최소 폭으로 줄어 글자 중간에서 줄이 넘어간다. */
-.el-pop{position:absolute;z-index:6;width:max-content;min-width:168px;max-width:300px;max-height:320px;overflow:auto;display:grid;gap:2px;padding:6px;margin:6px 0 0;
+.el-pop{position:absolute;z-index:6;width:max-content;min-width:168px;max-width:380px;max-height:320px;overflow:auto;display:grid;gap:2px;padding:6px;margin:6px 0 0;
   background:white;border:var(--edge);border-radius:12px;box-shadow:var(--shadow);font-size:13px}
 .el-pop b{padding:4px 8px 2px;font-size:12px;color:var(--muted)}
 .el-pop small{padding:4px 8px 2px;font-size:12px;color:var(--muted);word-break:keep-all;text-wrap:balance}
@@ -172,6 +184,9 @@ textarea.editor.text{font-weight:800;background:rgb(255 255 255/.7)}
 .canvas-page .style-bar .swatch.letter.c-white{background:var(--ink);-webkit-text-stroke:0}
 .canvas-page .style-bar .swatch.letter:hover{background:var(--paper)}
 .canvas-page .style-bar .swatch.letter.c-white:hover{background:var(--ink)}
+/* 글씨 크기: 고른 단계만 노란 바탕 */
+.canvas-page .style-bar .size{flex:none;width:28px;height:28px;padding:0;border-radius:8px;font-weight:800;line-height:1}
+.canvas-page .style-bar .size[aria-pressed="true"]{background:var(--sun);border:2px solid var(--ink)}
 /* 색 막대가 떠 있으면 실시간 안내는 그 아래로 */
 .canvas:has(.style-bar) .live-notice{top:136px}
 @media (prefers-reduced-motion:reduce){.canvas-page .style-bar .swatch{transition:none}}

@@ -2,7 +2,7 @@
 // 캔버스 요소 하나의 모습. 편집 화면과 복기 화면이 같은 모양으로 그리도록 한곳에 둔다.
 import { pathData } from './ops.js'
 import { COLORS } from './schema.js'
-import { arrowHead, boxStyle, isWriting } from './render.js'
+import { arrowHead, boxStyle, diamondPoints, isWriting } from './render.js'
 
 defineProps({
   el: { type: Object, required: true },
@@ -23,6 +23,7 @@ defineProps({
         :rx="el.width / 2"
         :ry="el.height / 2"
       />
+      <polygon v-else-if="el.type === 'diamond'" class="shape" :style="{ fill: COLORS[el.fill] }" :points="diamondPoints({ width: el.width, height: el.height })" />
       <template v-else>
         <path class="ink" :d="pathData(el.points)" />
         <path v-if="el.type === 'arrow'" class="ink" :d="arrowHead(el.points)" />

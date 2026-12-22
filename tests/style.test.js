@@ -31,3 +31,14 @@ test('정해진 색이 아니면 아무것도 바꾸지 않는다(서버가 거�
   assert.deepEqual(styleChanges([memo], 'textColor', 'none'), [])
   assert.deepEqual(styleChanges([memo], 'stroke', 'ink'), [])
 })
+
+test('글씨 크기: 기본 크기는 보통으로 읽고, 이미 그 단계면 바꾸지 않는다', () => {
+  const sized = [{ ...memo, fontSize: 19 }, { ...text, fontSize: 20 }, rect]
+  assert.equal(commonValue(sized, 'fontSize'), 20)
+  assert.deepEqual(styleChanges(sized, 'fontSize', 20), [])
+  assert.deepEqual(styleChanges(sized, 'fontSize', 32), [
+    { id: 'm', changes: { fontSize: 32 }, before: { fontSize: 19 } },
+    { id: 't', changes: { fontSize: 32 }, before: { fontSize: 20 } },
+  ])
+  assert.deepEqual(styleChanges(sized, 'fontSize', 33), [])
+})
