@@ -73,12 +73,12 @@
 .rail-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; font-weight: 600; }
 .rail-action .rail-name { color: var(--muted); }
 
-/* 칸보다 긴 이름: 올렸을 때만 끝까지 갔다가 돌아온다 */
+/* 칸보다 긴 이름: 올리면 거의 바로 움직여 끝까지 갔다가 돌아온다 */
 .rail-name.sliding { text-overflow: clip; }
-.rail-name.sliding > span { display: inline-block; vertical-align: top; animation: rail-name-slide var(--slide-time) .3s linear infinite alternate; }
+.rail-name.sliding > span { display: inline-block; vertical-align: top; animation: rail-name-slide var(--slide-time) .1s linear infinite alternate; }
 @keyframes rail-name-slide {
-  0%, 15% { transform: none; }
-  85%, 100% { transform: translateX(var(--slide)); }
+  0%, 3% { transform: none; }
+  88%, 100% { transform: translateX(var(--slide)); }
 }
 
 /* 아래쪽 펼치기 버튼: 캔버스의 단축키 도움말 버튼처럼 작고 흐리게, 왼쪽 줄에 올렸을 때만 보인다.
