@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import ChatIcon from '../chat/ChatIcon.vue'
+import ProofreadControl from '../ai/ProofreadControl.vue'
 import { createMeeting, deleteMeeting, listMeetings, renameMeeting } from './api.js'
 import './meeting.css'
 
@@ -134,8 +135,11 @@ onBeforeUnmount(() => { active = false })
         <p v-if="action === 'delete'">‘{{ selected?.title }}’ 회의와 해당 회의의 기록을 삭제할까요?</p>
         <template v-else>
           <label for="meeting-title">회의 제목</label>
-          <input id="meeting-title" v-model="title" required maxlength="150" placeholder="예: 주간 회의"
-            :readonly="busy" autofocus>
+          <div class="proofread-field">
+            <input id="meeting-title" v-model="title" required maxlength="150" placeholder="예: 주간 회의"
+              :readonly="busy" autofocus>
+            <ProofreadControl v-model="title" :token="token" :max-length="150" :blocked="busy" />
+          </div>
         </template>
         <p v-if="submitError" class="dialog-error" role="alert">{{ submitError }}</p>
         <div class="dialog-actions">

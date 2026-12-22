@@ -403,10 +403,10 @@ onBeforeUnmount(() => {
     <button v-if="showLatest" type="button" class="chat-outline latest-message" @click="jumpToLatest">최신 메시지 보기</button>
     <p v-if="replay" class="replay-hint">메시지를 누르면 당시 보드가 열려요</p>
     <p v-if="sendError" class="send-error" role="alert">{{ sendError }}</p>
-    <ProofreadControl v-model="draft" class="conversation-proofread" :token="token" :max-length="4000" :blocked="sending" />
     <form class="conversation-composer" @submit.prevent="send">
       <textarea v-model="draft" rows="1" maxlength="4000" placeholder="메시지 입력..." aria-label="메시지"
         :readonly="sending" @keydown.enter="onEnter"></textarea>
+      <ProofreadControl v-model="draft" class="conversation-proofread" :token="token" :max-length="4000" :blocked="sending" />
       <button type="submit" class="chat-primary send-button" aria-label="전송" :disabled="!connected || !draft.trim() || sending">
         <ChatIcon name="send" />
       </button>

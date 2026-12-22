@@ -242,6 +242,27 @@ const drag = ref(null) // { id, ids, startX, startY, dx, dy, moved } 고른 것 
 const resize = ref(null) // { id, handle, startX, startY, changes }
 const draft = ref(null) // 사각형/원/화살표 { type, x0, y0, x1, y1 } | 펜 { type: 'stroke', points } | { type: 'erasing' }
 const editing = ref(null) // 편집을 시작할 때의 version과 originalText를 함께 보관한다.
+const proofreadAnchor = computed(() => {
+  if (!editing.value) return null
+  const { x, y, width } = editing.value
+  const { width: viewWidth, height: viewHeight } = size.value
+  const edge = toScreen(cam.value, x + width, y)
+  const left = Math.max(8, Math.min(edge.x + 8, viewWidth - 44))
+  const top = Math.max(8, Math.min(edge.y, viewHeight - 44))
+  const panelWidth = Math.max(0, Math.min(280, viewWidth - 16))
+  const panelLeft = Math.max(8, Math.min(left, viewWidth - panelWidth - 8))
+  const above = top > viewHeight / 2
+  return {
+    above,
+    style: {
+      left: left + 'px',
+      top: top + 'px',
+      '--proofread-panel-left': (panelLeft - left) + 'px',
+      '--proofread-panel-width': panelWidth + 'px',
+      '--proofread-panel-height': Math.max(0, (above ? top : viewHeight - top - 36) - 16) + 'px',
+    },
+  }
+})
 
 const draftBox = computed(() => {
   const d = draft.value
@@ -1031,6 +1052,7 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
           />
         </div>
         <ProofreadControl v-if="editing && !past && auth.token" v-model="editing.text" class="canvas-proofread"
+          :class="{ 'proofread-above': proofreadAnchor.above }" :style="proofreadAnchor.style"
           :token="auth.token" :max-length="10000" @focusout="onEditorFocusOut"
           @pointerdown.stop @mousedown="keepEditorFocus" @dblclick.stop />
       </div>
