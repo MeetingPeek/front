@@ -294,17 +294,6 @@
 .workspace-form, .invite-card { display: grid; gap: 12px; }
 .invite-card { justify-items: center; }
 .invite-label { display: grid; gap: 6px; margin: 12px 0 4px; }
-.successor-field { display: grid; gap: 6px; margin-top: 12px; }
-.successor-field select {
-  width: 100%;
-  padding: 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: white;
-  color: inherit;
-  font: inherit;
-}
-.successor-field select:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 
 @media (max-width: 760px) {
@@ -344,14 +333,16 @@
   .conversation-composer { margin: 4px 0 max(12px, env(safe-area-inset-bottom)); }
 }
 
-/* 멤버 초대 창: 친구 목록에서 바로 초대 */
-.invite-friends { display: grid; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
-.invite-friends h3 { margin: 0; font-size: 14px; }
-.invite-friends ul { padding: 0; list-style: none; max-height: 240px; overflow: auto; }
-.invite-friends li { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
-.invite-friend-name { flex: 1; min-width: 0; display: grid; font-size: 14px; }
-.invite-friend-name :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.invite-friend-name small, .invite-friends-note, .invite-link-note { color: var(--muted); font-size: 13px; }
+/* 멤버 초대와 방장 위임 창에서 쓰는 사람 목록 */
+.dialog-people { display: grid; gap: 8px; }
+.dialog-people h3 { margin: 0; font-size: 14px; }
+.dialog-people ul { padding: 0; list-style: none; max-height: 240px; overflow: auto; }
+.dialog-people li { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.dialog-person-name { flex: 1; min-width: 0; display: grid; font-size: 14px; }
+.dialog-person-name :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.invite-friends { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.successor-list { margin-top: 12px; }
+.dialog-person-name small, .invite-friends-note, .invite-link-note { color: var(--muted); font-size: 13px; }
 .invite-friends-note a { text-decoration: underline; }
 .chat-app .invite-friend-state { color: var(--muted); font-size: 13px; }
 .chat-app .invite-friend-state:disabled { opacity: 1; }

@@ -336,9 +336,11 @@ async function copyInvite() {
         <div v-if="meetingId === null" class="workspace-heading">
           <h1>{{ room.name }}</h1>
           <div class="workspace-actions">
-            <button v-if="chatOpen" type="button" class="chat-outline" @click="openDialog('leave')">나가기</button>
-            <button v-if="meetingsOpen && canDelete" type="button" class="chat-outline" @click="openDialog('delete')">
+            <button v-if="canDelete" type="button" class="chat-outline" @click="openDialog('delete')">
               팀 삭제
+            </button>
+            <button v-else-if="members.length > 1" type="button" class="chat-outline" @click="openDialog('leave')">
+              팀 나가기
             </button>
             <button type="button" class="chat-outline" @click="openDialog('invite')">
               <ChatIcon name="users" />멤버 초대
@@ -435,7 +437,7 @@ async function copyInvite() {
       <dialog ref="dialog" class="chat-dialog" aria-labelledby="chat-dialog-title" @cancel="busy && $event.preventDefault()">
         <template v-if="action === 'invite'">
           <h2 id="chat-dialog-title">멤버 초대</h2>
-          <section class="invite-friends" aria-labelledby="invite-friends-title">
+          <section class="dialog-people invite-friends" aria-labelledby="invite-friends-title">
             <h3 id="invite-friends-title">친구 목록에서 바로 초대</h3>
             <p v-if="friendsError" class="dialog-error" role="alert">{{ friendsError }}</p>
             <p v-else-if="!friend.loaded" class="invite-friends-note" role="status">친구 목록을 불러오는 중…</p>
@@ -445,7 +447,7 @@ async function copyInvite() {
             <ul v-else>
               <li v-for="item in inviteFriends" :key="item.userId">
                 <span class="chat-avatar" aria-hidden="true">{{ item.nickname.slice(-2) }}</span>
-                <span class="invite-friend-name"><b>{{ item.nickname }}</b><small>@{{ item.loginId }}</small></span>
+                <span class="dialog-person-name"><b>{{ item.nickname }}</b><small>@{{ item.loginId }}</small></span>
                 <button type="button" :class="item.state === 'available' ? 'chat-outline' : 'chat-quiet invite-friend-state'"
                   :disabled="item.state !== 'available' || invitingId !== null"
                   :aria-label="`${item.nickname} ${inviteButtonText(item)}`" @click="inviteFriend(item)">
@@ -471,24 +473,33 @@ async function copyInvite() {
         <template v-else-if="action === 'leave' || action === 'delete'">
           <h2 id="chat-dialog-title">{{ action === 'delete' ? '정말 팀을 삭제할까요?' : '정말 팀에서 나갈까요?' }}</h2>
           <p v-if="action === 'delete'">‘{{ room?.name }}’의 공용 채팅과 회의 기록이 모두 삭제됩니다.</p>
-          <p v-else-if="canDelete">혼자 남은 방장은 회의 목록에서 팀을 삭제할 수 있어요.</p>
+          <p v-else-if="canDelete">팀에 혼자 남았어요. 팀을 삭제하면 워크스페이스 목록에서 사라집니다.</p>
           <template v-else>
             <p>‘{{ room?.name }}’ 워크스페이스에서 나갑니다.</p>
-            <label v-if="isOwner" class="successor-field">다음 방장
-              <select v-model="successorId" :disabled="busy">
-                <option :value="null" disabled>멤버를 선택해 주세요</option>
-                <option v-for="member in successors" :key="member.userId" :value="member.userId">
-                  {{ member.nickname }}
-                </option>
-              </select>
-            </label>
+            <section v-if="isOwner && successors.length" class="dialog-people successor-list" aria-labelledby="successor-title">
+              <h3 id="successor-title">방장을 위임할 팀원</h3>
+              <ul>
+                <li v-for="member in successors" :key="member.userId">
+                  <span class="chat-avatar" aria-hidden="true">{{ member.nickname.slice(-2) }}</span>
+                  <span class="dialog-person-name"><b>{{ member.nickname }}</b></span>
+                  <button type="button" :class="successorId === member.userId ? 'chat-primary' : 'chat-outline'"
+                    :disabled="busy || !!memberError" :aria-pressed="successorId === member.userId"
+                    :aria-label="`${member.nickname} 선택`" @click="successorId = member.userId">
+                    선택
+                  </button>
+                </li>
+              </ul>
+            </section>
+            <p v-else-if="isOwner && !memberError" role="status">팀원을 불러오는 중…</p>
           </template>
           <p v-if="actionError || memberError" class="dialog-error" role="alert">{{ actionError || memberError }}</p>
           <div class="dialog-actions">
             <button type="button" class="chat-outline" :disabled="busy" @click="dialog.close()">취소</button>
             <button v-if="action === 'delete'" type="button" class="danger-button" :disabled="busy || !canDelete"
               @click="confirmRoomAction">팀 삭제</button>
-            <button v-else-if="!canDelete" type="button" class="danger-button" :disabled="busy || !canLeave"
+            <button v-else-if="canDelete" type="button" class="chat-outline" :disabled="busy"
+              @click="action = 'delete'; actionError = ''">팀 삭제로 이동</button>
+            <button v-else type="button" class="danger-button" :disabled="busy || !canLeave"
               @click="confirmRoomAction">{{ isOwner ? '위임하고 나가기' : '나가기' }}</button>
           </div>
         </template>
