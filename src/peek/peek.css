@@ -1,0 +1,66 @@
+/* 피크 패널, 말풍선, 근거 띠. prototype-site/style.css의 "피크(회의 도우미)"를 옮겼습니다.
+   피크 그림과 기본 자세는 replay/replay.css에 있습니다. */
+.canvas-page .mascot{padding:0;border-radius:18px}
+.canvas-page .mascot:is(:hover,:active){transform:none;background:transparent}
+.canvas-page .helper.peek-open{z-index:6}
+.mascot:is(:focus-visible,[aria-expanded=true]) .peek-eyes{transform:scaleY(1)}
+.mascot:is(:focus-visible,[aria-expanded=true]) :is(.peek-lids,.peek-sleep){visibility:hidden}
+.mascot[aria-expanded=true] :is(.peek-sheet,.peek-hands,.peek-head){transform:none;transition:transform .42s cubic-bezier(.24,1.36,.42,1)}
+.mascot[data-pose=reading] .peek-gaze{animation:peek-read .42s ease-in-out infinite alternate}
+@keyframes peek-read{from{transform:translate(-8px,-4px)}to{transform:translate(8px,-4px)}}
+.mascot[data-pose=done] .last-tick{stroke-dashoffset:0;transition:stroke-dashoffset .38s}
+.mascot[data-pose=done] .peek-eyes{transform:scaleY(0)}
+.mascot[data-pose=done] .peek-lids{visibility:visible;transform:translateY(146px) scaleY(-1)}
+
+.canvas-page .peek-call{position:absolute;bottom:calc(100% + 2px);left:0;gap:4px;padding:5px 11px;background:white;border:var(--edge);border-radius:12px;
+  box-shadow:var(--shadow);font-size:13px;white-space:nowrap}
+.canvas-page .peek-call:hover{background:#fff0ae}
+
+.peek-panel{position:absolute;bottom:calc(100% + 18px);left:0;box-sizing:border-box;width:min(355px,100cqw - 36px);max-height:max(160px,calc(var(--board-h) - 146px));
+  display:flex;flex-direction:column;background:white;border:var(--edge);border-radius:20px;box-shadow:var(--shadow);outline:none;
+  animation:peek-show .19s ease-out;transform-origin:30px bottom}
+.peek-panel:after{content:"";position:absolute;left:21px;bottom:-10px;width:16px;height:16px;rotate:45deg;background:white;
+  border-right:var(--edge);border-bottom:var(--edge);box-shadow:3px 3px var(--ink)}
+@keyframes peek-show{from{opacity:0;transform:translateY(8px) scale(.96)}}
+.peek-panel header{display:flex;align-items:center;gap:6px;padding:10px 12px 6px 16px;border-bottom:1px solid var(--line)}
+.peek-panel header b{flex:1}
+.peek-panel header small{padding:2px 8px;border-radius:9px;background:var(--hover);font-size:11px}
+.canvas-page .peek-panel header button{padding:4px}
+.canvas-page .peek-panel header button:first-child{margin-left:-6px}
+.peek-body{position:relative;z-index:1;flex:1;min-height:0;overflow:auto;padding:12px 16px 16px;font-size:14px;scrollbar-width:thin}
+.peek-body h3{margin:0;font-size:15px;line-height:1.45}
+.peek-body h4{display:flex;align-items:center;gap:6px;margin:14px 0 0;font-size:13px}
+.peek-body h4:before{content:"";width:10px;height:10px;box-sizing:border-box;border:1.5px solid var(--ink);border-radius:3px;background:var(--sky)}
+.peek-body h4[data-kind=DECISION]:before{background:var(--mint)}
+.peek-body h4[data-kind=CHANGE]:before{background:var(--sun)}
+.peek-body h4[data-kind=OPEN]:before{background:var(--pink)}
+
+.canvas-page .peek-menu{width:100%;justify-content:flex-start;gap:12px;text-align:left}
+.peek-menu svg{box-sizing:content-box;flex:none;padding:7px;border-radius:10px;background:#eef7ff}
+.peek-menu :is(b,small){display:block}
+.peek-range{display:flex;width:fit-content;margin-bottom:8px;gap:2px;padding:3px;background:var(--hover);border-radius:10px}
+.canvas-page .peek-range button{padding:3px 10px;border-radius:8px;font-size:12px}
+.canvas-page .peek-range button[aria-pressed=true]{background:white}
+.peek-guide{margin:0;font-size:12px;color:var(--muted)}
+.canvas-page .peek-source{width:100%;justify-content:flex-start;gap:8px;margin-top:6px;padding:9px 10px;background:#eef7ff;text-align:left;font-size:13px;font-weight:600;
+  line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;animation:peek-in .28s ease-out}
+.canvas-page .peek-source:hover{background:#fff0ae}
+.peek-source time{flex:none;max-width:76px;font-size:12px;color:#34557d}
+.peek-source span{flex:1;min-width:0}
+.peek-source small{flex:none;font-size:11px}
+.peek-source svg{flex:none;width:16px}
+@keyframes peek-in{from{opacity:0;transform:translateY(6px)}}
+.peek-waiting{margin:0;padding:14px 0 2px;font-weight:700}
+.peek-none{padding:14px 0 2px}
+.peek-none p{margin:4px 0 10px;color:var(--muted);word-break:keep-all}
+.canvas-page .peek-outline{padding:4px 11px;border:1px solid var(--line-strong);background:white;font-size:13px;white-space:nowrap}
+.canvas-page .peek-again{margin-top:12px}
+
+.peek-strip{position:absolute;z-index:3;top:88px;left:50%;translate:-50% 0;box-sizing:border-box;width:min(500px,100cqw - 24px);display:flex;align-items:center;gap:8px;
+  padding:7px 10px 7px 14px;background:#fff6d6;border:var(--edge);border-radius:14px;box-shadow:var(--shadow);font-size:14px}
+.peek-strip-text{flex:1;min-width:0}
+.peek-strip-text :is(b,small){display:block;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
+.canvas-page .peek-strip button:not(.peek-outline){padding:4px}
+.canvas-page .peek-strip button:disabled{opacity:.3;cursor:default;transform:none}
+@media(prefers-reduced-motion:reduce){.peek-panel,.canvas-page .peek-source{animation:none}}
+@container(max-width:470px){.peek-strip{padding:5px 8px;gap:4px}.peek-strip-text :is(b,small){overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}

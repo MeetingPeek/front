@@ -6,6 +6,7 @@ import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch 
 import { useRoute, useRouter } from 'vue-router'
 import ChatIcon from '../chat/ChatIcon.vue'
 import { parseSeq, useMeetingReplay } from '../replay/meetingReplay.js'
+import { usePeek } from '../peek/store.js'
 import { useMeetingParticipants } from '../canvas/participants.js'
 import { getMeeting } from './api.js'
 import './meeting.css'
@@ -26,6 +27,7 @@ const meeting = ref(null)
 const loading = ref(true)
 const error = ref(null)
 const replay = useMeetingReplay(props.meetingId)
+const peek = usePeek(props.meetingId)
 const ready = computed(() => meeting.value && !loading.value && !error.value)
 // 헤더의 멤버 얼굴은 세 명까지. 프로토타입처럼 지금 회의에 접속한 사람을 앞에 세우고 초록 점을 붙인다.
 const participants = useMeetingParticipants(props.meetingId)
@@ -50,6 +52,11 @@ async function load() {
   }
 }
 
+// 본 위치는 들어온 순간의 값을 먼저 읽어 캐치업 기준으로 잡아 둔 뒤, 실시간 보드가 화면에 보일 때만 갱신한다.
+void peek.enter()
+const onSeen = () => { if (document.visibilityState === 'visible') peek.markSeen() }
+watch(() => [replay.total, replay.active, replay.loaded, peek.base], onSeen)
+
 // ?seq=12로 들어오면 그 순번 시점 보드를 연다. 없으면 회의 이벤트만 받아 둔다(타임라인 "N/N · 현재").
 watch(() => route.query.seq, value => {
   const seq = parseSeq(value)
@@ -68,9 +75,16 @@ watch(() => replay.error, failure => {
   if (failure?.status === 401) emit('expired')
 })
 
-onMounted(load)
+watch(() => peek.expired, on => { if (on) emit('expired') })
+
+onMounted(() => {
+  document.addEventListener('visibilitychange', onSeen)
+  void load()
+})
 onBeforeUnmount(() => {
   active = false
+  document.removeEventListener('visibilitychange', onSeen)
+  peek.leave()
   replay.reset()
   participants.reset()
 })
