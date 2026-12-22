@@ -6,7 +6,7 @@ globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {}
 const { useAuthStore } = await import('../src/auth/store.js')
 const { useMeetingReplay } = await import('../src/replay/meetingReplay.js')
 const { ApiError, streamRequest } = await import('../src/http.js')
-const { SAVE_DELAY, tourEntries, usePeek } = await import('../src/peek/store.js')
+const { SAVE_DELAY, SAVE_WAIT, seenSaved, tourEntries, usePeek } = await import('../src/peek/store.js')
 const { groupItems, useCatchUp } = await import('../src/peek/catchUp.js')
 
 const chat = (seq, who) => ({ seq, type: 'CHAT', who, el: null, payload: { messageId: seq, content: '말 ' + seq }, at: '2026-12-22T09:00:00Z' })
@@ -37,6 +37,7 @@ function setup({ lastRead = 2, catchUp } = {}) {
     }
     if (options.method === 'PUT') {
       server.saves.push(JSON.parse(options.body).seq)
+      await server.holdSave
       return new Response(null, { status: 204 })
     }
     return server.lastRead === null ? json({ code: 'NOT_FOUND', message: '' }, 404) : json({ seq: server.lastRead })
@@ -109,6 +110,37 @@ test('나갈 때 미뤄 둔 본 위치를 저장하고 비운다', async () => {
   peek.leave()
   assert.deepEqual(server.saves, [5])
   assert.equal(peek.base, null)
+})
+
+test('회의에서 나온 직후 목록은 본 위치 저장이 끝난 뒤에 받는다', async () => {
+  const { server, peek } = await entered()
+  let release
+  server.holdSave = new Promise(r => { release = r })
+  peek.markSeen()
+  peek.leave()
+  let ready = false
+  const waiting = seenSaved().then(() => { ready = true })
+  await settle()
+  assert.equal(ready, false)
+  release()
+  await waiting
+  await seenSaved() // 남은 저장이 없으면 바로 끝난다
+})
+
+test('본 위치 저장이 끝나지 않아도 목록은 정해진 시간 뒤에 받는다', async () => {
+  const { server, peek } = await entered()
+  let release
+  server.holdSave = new Promise(r => { release = r })
+  peek.markSeen()
+  peek.leave()
+  mock.timers.enable({ apis: ['setTimeout'] })
+  try {
+    const waiting = seenSaved()
+    mock.timers.tick(SAVE_WAIT)
+    await waiting
+  } finally { mock.timers.reset() }
+  release()
+  await seenSaved()
 })
 
 test('새 내용이 없으면 AI를 부르지 않는다', async () => {

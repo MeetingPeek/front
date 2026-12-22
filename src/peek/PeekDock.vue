@@ -36,7 +36,7 @@ watch(() => [peek.open, peek.view], async ([open]) => {
     await nextTick()
     panel.value?.focus({ preventScroll: true })
   }
-})
+}, { immediate: true }) // 회의 목록에서 캐치업을 바로 열고 들어올 수도 있다
 
 function closeByKey() {
   peek.close()
