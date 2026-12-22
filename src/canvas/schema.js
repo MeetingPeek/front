@@ -28,6 +28,11 @@ export const emptyCells = (rows = 3, columns = 3) =>
 export const tableTextLength = cells =>
   cells.reduce((total, row) => total + row.reduce((length, cell) => length + cell.length, 0), 0)
 
+function tableTracks(tracks) {
+  return Array.isArray(tracks) && tracks.length <= TABLE_LIMITS.rows
+    && tracks.every(value => Number.isFinite(value) && value > 0 && value <= 1_000_000)
+}
+
 function tableCells(cells) {
   if (!Array.isArray(cells) || !cells.length || cells.length > TABLE_LIMITS.rows) return false
   const columns = cells[0]?.length
@@ -77,7 +82,8 @@ const LINE = {
 export const SCHEMA = {
   memo: { ...BOX, ...WRITING(19, 'center'), fill: prop('yellow', oneOf(FILLS)) },
   text: { ...BOX, ...WRITING(20, 'left') },
-  table: { ...BOX, width: prop(312, size), height: prop(132, size), cells: prop(emptyCells(), tableCells) },
+  table: { ...BOX, width: prop(312, size), height: prop(132, size),
+    cells: prop(emptyCells(), tableCells), columnWidths: prop([], tableTracks), rowHeights: prop([], tableTracks) },
   rect: { ...BOX, fill: prop('white', oneOf(FILLS)) },
   ellipse: { ...BOX, fill: prop('white', oneOf(FILLS)) },
   diamond: { ...BOX, fill: prop('white', oneOf(FILLS)) },

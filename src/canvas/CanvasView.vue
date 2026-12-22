@@ -4,7 +4,7 @@ import { useCanvasStore, useMeetingCanvas, useWorkspaceCanvas } from './store.js
 import { arrowFromPoints, limitPoints, pathData, strokeFromPoints } from './ops.js'
 import { useLiveCanvas } from './live.js'
 import { useAuthStore } from '../auth/store.js'
-import { defaultsFor, TABLE_CELL_MIN } from './schema.js'
+import { defaultsFor } from './schema.js'
 import { arrowHead, diamondPoints, isWriting, textStyle } from './render.js'
 import { TOOL_BY_KEY } from './tools.js'
 import { COLOR_NAMES, STYLE_OPTIONS, TEXT_SIZES, commonValue, styleChanges } from './style.js'
@@ -20,6 +20,7 @@ import { ZOOM, ZOOM_STEP, centerAt, centerOn, contentBox, edgeMarker, fitView, p
 import CanvasToolbar from './CanvasToolbar.vue'
 import CanvasElement from './CanvasElement.vue'
 import CanvasTableEditor from './CanvasTableEditor.vue'
+import { sumTracks, tableChanges } from './tableLayout.js'
 import ProofreadControl from '../ai/ProofreadControl.vue'
 import ReplayTimeline from '../replay/ReplayTimeline.vue'
 import PeekDock from '../peek/PeekDock.vue'
@@ -277,7 +278,8 @@ const editing = ref(null) // 편집을 시작할 때의 version과 originalText�
 const tableEdit = ref(null)
 const tableTarget = computed(() => tableEdit.value?.id == null ? null : els.value[rid(tableEdit.value.id)])
 const tableConflict = computed(() => tableEdit.value?.id != null
-  && (!tableTarget.value || JSON.stringify(tableTarget.value.cells) !== JSON.stringify(tableEdit.value.cells)))
+  && (!tableTarget.value || ['cells', 'columnWidths', 'rowHeights'].some(key =>
+    JSON.stringify(tableTarget.value[key]) !== JSON.stringify(tableEdit.value[key]))))
 const proofreadAnchor = computed(() => {
   if (!editing.value) return null
   const { x, y, width } = editing.value
@@ -417,28 +419,24 @@ function editExisting(el) {
 function editTable(el, point, cell = null) {
   if (el && live && !live.canEditVersioned(el.id)) return
   tableEdit.value = el
-    ? { id: el.id, cells: el.cells, cell }
+    ? { ...el, cell }
     : { id: null, ...defaultsFor('table'), x: Math.round(point.x), y: Math.round(point.y), cell }
 }
 
-function saveTable(cells) {
+function saveTable(layout) {
   const draft = tableEdit.value
   if (!draft || past.value || tableConflict.value) return
   const target = tableTarget.value
   if (target && live && !live.canEditVersioned(target.id)) return
-  const size = target ?? draft
-  const width = Math.max(size.width, cells[0].length * TABLE_CELL_MIN.width)
-  const height = Math.max(size.height, cells.length * TABLE_CELL_MIN.height)
   if (!target) {
     const id = newId()
-    create({ id, type: 'table', x: draft.x, y: draft.y, width, height, cells })
+    create({ id, type: 'table', x: draft.x, y: draft.y,
+      width: sumTracks(layout.columnWidths), height: sumTracks(layout.rowHeights), ...layout })
     sel.value = [id]
     tool.value = 'select'
-  } else if (JSON.stringify(target.cells) !== JSON.stringify(cells)) {
-    const changes = { cells }
-    if (width !== target.width) changes.width = width
-    if (height !== target.height) changes.height = height
-    edit({ kind: 'update', id: target.id, changes, baseVersion: target.version })
+  } else {
+    const changes = tableChanges(draft, target, layout)
+    if (Object.keys(changes).length) edit({ kind: 'update', id: target.id, changes, baseVersion: target.version })
   }
   tableEdit.value = null
 }
