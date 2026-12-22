@@ -31,6 +31,8 @@ const sending = ref(false)
 const showLatest = ref(false)
 let socket
 let pending
+let sharedRetry
+let finishShared
 let sendTimer
 let closing = false
 let syncVersion = 0
@@ -231,6 +233,9 @@ function stopSending(message) {
   clearTimeout(sendTimer)
   sending.value = false
   sendError.value = message
+  const finish = finishShared
+  finishShared = undefined
+  finish?.(message)
 }
 
 function matchesPending(event, clientMessageId = event.payload.clientMessageId) {
@@ -238,7 +243,8 @@ function matchesPending(event, clientMessageId = event.payload.clientMessageId) 
 }
 
 function confirmSend() {
-  if (draft.value.trim() === pending.content) draft.value = ''
+  if (pending.shared) sharedRetry = undefined
+  else if (draft.value.trim() === pending.content) draft.value = ''
   pending = undefined
   stopSending('')
 }
@@ -270,25 +276,44 @@ function launchPlane() {
   setTimeout(() => ghost.remove(), 720)
 }
 
-function send() {
-  const content = draft.value.trim()
-  if (!content || !connected.value || sending.value) return
+function sendMessage(content, shared = false) {
   if (!messages.value.size) launchPlane()
-  if (pending?.content !== content) {
+  const previous = shared ? sharedRetry : pending?.shared ? null : pending
+  if (previous?.content !== content) {
     const id = globalThis.crypto.randomUUID?.() ?? Array.from(
       globalThis.crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0'),
     ).join('')
-    pending = { content, clientMessageId: id }
-  }
+    pending = { content, clientMessageId: id, shared }
+  } else pending = previous
+  if (shared) sharedRetry = pending
   sendError.value = ''
   sending.value = true
   try {
-    socket.send(pending)
+    socket.send({ content, clientMessageId: pending.clientMessageId })
     sendTimer = setTimeout(() => stopSending('전송을 확인하지 못했어요. 다시 전송해 주세요.'), 8000)
   } catch {
     stopSending('연결이 끊겼어요. 다시 연결되면 전송해 주세요.')
   }
 }
+
+function send() {
+  const content = draft.value.trim()
+  if (content && connected.value && !sending.value) sendMessage(content)
+}
+
+function shareText(text) {
+  const content = text.trim()
+  if (!content || content.length > 4000) return Promise.reject(new Error('채팅은 4,000자까지 올릴 수 있어요.'))
+  if (closing || !connected.value || sending.value) {
+    return Promise.reject(new Error('회의 채팅에 연결된 뒤 다시 시도해 주세요.'))
+  }
+  return new Promise((resolve, reject) => {
+    finishShared = message => message ? reject(new Error(message)) : resolve()
+    sendMessage(content, true)
+  })
+}
+
+defineExpose({ shareText })
 
 function onEnter(event) {
   if (event.isComposing || event.keyCode === 229 || event.shiftKey) return
@@ -337,7 +362,7 @@ watch(highlighted, async seq => {
 
 onBeforeUnmount(() => {
   closing = true
-  clearTimeout(sendTimer)
+  stopSending('회의 채팅이 닫혔어요.')
   void socket?.close()
 })
 </script>

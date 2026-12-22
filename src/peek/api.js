@@ -12,3 +12,6 @@ export const saveLastRead = (token, meetingId, seq) =>
 // headline: { headline } 한 줄 결론(없을 수 있음), item: { category, summary, sources: [{ seq, messageId, kind, time, label }] }, done: { untilSeq, empty, message }
 export const streamCatchUp = (token, meetingId, { afterSeq, signal }) =>
   streamRequest(path(meetingId, 'catch-up'), { token, body: { afterSeq }, signal })
+
+export const getMeetingSummary = (token, meetingId) =>
+  request(path(meetingId, 'summary'), { method: 'POST', token })
