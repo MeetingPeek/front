@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import ChatIcon from '../chat/ChatIcon.vue'
 import ProofreadControl from '../ai/ProofreadControl.vue'
 import { createMeeting, deleteMeeting, listMeetings, renameMeeting } from './api.js'
+import { seenSaved } from '../peek/store.js'
 import './meeting.css'
 
 const props = defineProps({
@@ -29,6 +30,9 @@ const labels = { create: '새 회의', rename: '회의 제목 수정', delete: '
 const actionLabel = computed(() => labels[action.value])
 const editedTitle = computed(() => title.value.trim())
 const updatedFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
+// 다른 사람이 바꾼 것만 센 개수(back이 계산). 누르면 회의에 들어가면서 캐치업이 열린다.
+const catchUpLocation = meetingId => ({ ...meetingLocation(meetingId), query: { peek: 'catch-up' } })
+const unreadText = count => (count > 999 ? '999+' : count)
 const meetingLocation = meetingId => ({ name: 'workspace-meeting', params: { id: props.roomId, meetingId } })
 
 function handleError(error, target) {
@@ -43,6 +47,8 @@ async function refresh() {
   loading.value = true
   listError.value = ''
   try {
+    await seenSaved()
+    if (!active) return
     const data = await listMeetings(props.token, props.roomId)
     if (active) meetings.value = data
   } catch (error) {
@@ -111,14 +117,21 @@ onBeforeUnmount(() => { active = false })
     </div>
     <ul v-else class="meeting-rows">
       <li v-for="meeting in meetings" :key="meeting.meetingId">
-        <RouterLink :to="meetingLocation(meeting.meetingId)" class="meeting-row-link">
-          <ChatIcon name="board" />
-          <span class="meeting-row-title">{{ meeting.title }}</span>
+        <!-- 제목 링크가 줄 전체를 덮는다(meeting.css). 못 본 변경과 수정·삭제 버튼만 그 위에서 따로 눌린다. -->
+        <div class="meeting-row-main">
+          <RouterLink :to="meetingLocation(meeting.meetingId)" class="meeting-row-link">
+            <ChatIcon name="board" />
+            <span class="meeting-row-title" :title="meeting.title">{{ meeting.title }}</span>
+          </RouterLink>
+          <RouterLink v-if="meeting.unreadCount" :to="catchUpLocation(meeting.meetingId)" class="meeting-unread"
+            :aria-label="`${meeting.title}, 못 본 변경 ${meeting.unreadCount}개, 들어가서 캐치업 보기`" title="들어가서 캐치업 보기">
+            못 본 변경 <b>{{ unreadText(meeting.unreadCount) }}</b>
+          </RouterLink>
           <small class="meeting-row-meta">
             <span v-if="meeting.creatorNickname">{{ meeting.creatorNickname }}</span>
             <time :datetime="meeting.updatedAt">{{ updatedFormat.format(new Date(meeting.updatedAt)) }}</time>
           </small>
-        </RouterLink>
+        </div>
         <div v-if="isWorkspaceOwner || meeting.creatorId === userId" class="meeting-row-actions">
           <button type="button" class="chat-quiet" :aria-label="meeting.title + ' 제목 수정'"
             title="제목 수정" @click="openDialog('rename', meeting)"><ChatIcon name="pen" /></button>

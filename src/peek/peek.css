@@ -79,3 +79,6 @@
 .peek-share-error{font-size:13px;color:var(--danger-ink)}
 .peek-memo-ghost{position:absolute;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere;
   padding:16px;border:2px dashed var(--ink);border-radius:12px;background:#fff3bfdb;color:var(--ink);font-size:16px}
+.peek-back-link{flex:none;padding:4px 9px;border:1px solid var(--line-strong);border-radius:8px;background:white;
+  color:var(--ink);font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap}
+.peek-back-link:hover{background:var(--hover)}

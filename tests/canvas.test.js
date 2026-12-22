@@ -4,11 +4,62 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useCanvasStore } from '../src/canvas/store.js'
 import { arrowFromPoints, fromRow, strokeFromPoints, toRow } from '../src/canvas/ops.js'
 import { MIN_SIZE, handlesFor, resizeChanges } from '../src/canvas/geometry.js'
+import { toOp } from '../src/canvas/events.js'
+import { createOutbox } from '../src/canvas/outbox.js'
+import { inverseOf, stepFor } from '../src/canvas/undo.js'
+import { editorTracks, moveTableTrack, tableChanges, trackSizes } from '../src/canvas/tableLayout.js'
 
 function freshStore() {
   setActivePinia(createPinia())
   return useCanvasStore()
 }
+
+test('표는 요소 생성, 셀 수정, 복기와 동기화에 같은 행렬을 사용한다', () => {
+  const store = freshStore()
+  const initial = [['안건', '담당자'], ['배포', '현준']]
+  store.apply(toOp({ type: 'ELEMENT_CREATE', el: 5, payload: { type: 'TABLE', data: { cells: initial } } }))
+  initial[1][1] = '변경'
+  assert.equal(store.elements['5'].cells[1][1], '현준')
+  assert.throws(() => store.apply({ kind: 'update', id: '5', changes: { cells: [['안건'], ['배포', '현준']] } }))
+  assert.equal(store.elements['5'].version, 0)
+
+  const updated = [['안건', '담당자'], ['배포', '성민'], ['검증', '현준']]
+  const op = { kind: 'update', id: '5', baseVersion: 0, changes: { cells: updated } }
+  const step = stepFor(op, store.elements['5'])
+  const sent = []
+  const outbox = createOutbox({ send: body => sent.push(body), newOpId: () => 'edit' })
+  outbox.setConnected(true)
+  outbox.push(op)
+  assert.deepEqual(sent[0].data.cells, updated)
+  assert.equal(sent[0].baseVersion, 0)
+  store.apply(toOp({ type: 'ELEMENT_UPDATE', el: 5, payload: { data: { cells: updated } } }))
+  const undo = inverseOf(step, id => store.elements[id]).op
+  assert.equal(undo.baseVersion, 1)
+  assert.equal(undo.changes.cells[1][1], '현준')
+  assert.deepEqual(toRow(store.elements['5']).data.cells, updated)
+})
+
+test('행과 열을 옮기면 셀과 크기가 함께 이동하고 배율을 바꿔도 비율을 유지한다', () => {
+  const table = {
+    cells: [['제목', '담당'], ['배포', '현준'], ['검증', '성민']],
+    columnWidths: [120, 80], rowHeights: [40, 50, 60], width: 200, height: 150,
+  }
+  const edit = { cells: table.cells.map(row => [...row]), ...editorTracks(table) }
+  edit.columnWidths[0] += 40
+  moveTableTrack(edit, 'column', 0, 1)
+  moveTableTrack(edit, 'row', 1, 2)
+  const changes = tableChanges(table, table, edit)
+  assert.deepEqual(changes.cells, [['담당', '제목'], ['성민', '검증'], ['현준', '배포']])
+  assert.deepEqual(changes.columnWidths, [80, 160])
+  assert.deepEqual(changes.rowHeights, [40, 60, 50])
+  assert.equal(changes.width, 240)
+  assert.equal(changes.height, undefined)
+  assert.deepEqual(trackSizes(changes.columnWidths, 2, 360), [120, 240])
+  assert.deepEqual(trackSizes(undefined, 2, 200), [100, 100])
+  const op = inverseOf(stepFor({ kind: 'update', id: 't', changes: { columnWidths: [80, 160] } }, table),
+    () => ({ ...table, columnWidths: [80, 160], version: 1 })).op
+  assert.equal(op.baseVersion, 1)
+})
 
 test('create는 기본값을 채워 요소를 만들고 version 0으로 시작한다', () => {
   const store = freshStore()

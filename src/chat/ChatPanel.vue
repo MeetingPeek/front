@@ -6,6 +6,7 @@ import { openChatSocket } from './socket.js'
 import ChatIcon from './ChatIcon.vue'
 import PlaneBuddy from './PlaneBuddy.vue'
 import ProofreadControl from '../ai/ProofreadControl.vue'
+import PeekReplyCards from './PeekReplyCards.vue'
 import { useMeetingReplay } from '../replay/meetingReplay.js'
 import { CLEAR_RECENT, clampChatHeight, fullscreen } from '../canvas/fullscreen.js'
 
@@ -16,10 +17,12 @@ const props = defineProps({
   token: { type: String, required: true },
   user: { type: Object, required: true },
   members: { type: Array, required: true },
+  workspaceChat: Boolean,
 })
 const emit = defineEmits(['expired', 'room-event', 'room-unavailable', 'latest'])
 const messages = ref(new Map())
 const draft = ref('')
+const composer = ref(null)
 const log = ref(null)
 const connected = ref(false)
 const loading = ref(true)
@@ -133,6 +136,16 @@ function sender(id) {
   if (id === props.user.userId) return props.user.nickname
   if (id == null) return '탈퇴한 사용자'
   return memberNames.value.get(id) ?? '이전 멤버'
+}
+
+const isPeek = message => props.workspaceChat && Array.isArray(message.payload.peekCards)
+const peekMention = /(?<![\p{L}\p{N}_])@피크(?![\p{L}\p{N}_])/u
+const canAskPeek = computed(() => !sending.value && (draft.value.length <= 3996 || peekMention.test(draft.value)))
+
+function askPeek() {
+  if (!canAskPeek.value) return
+  if (!peekMention.test(draft.value)) draft.value = '@피크 ' + draft.value
+  composer.value?.focus()
 }
 
 function merge(events) {
@@ -405,12 +418,15 @@ onBeforeUnmount(() => {
         <template v-for="message in day.messages" :key="message.payload.messageId">
         <div v-if="firstAfter !== null && firstAfter === message.seq" class="replay-divider" role="separator">{{ pastTime }} 이후 대화</div>
         <div class="conversation-message"
-          :class="{ 'message-old': isOld(message), 'message-mine': message.who === user.userId, 'message-focus': highlighted !== null && highlighted === message.seq, 'message-after': isAfter(message) }"
+          :class="{ 'message-old': isOld(message), 'message-mine': message.who === user.userId, 'message-focus': highlighted !== null && highlighted === message.seq, 'message-after': isAfter(message),
+            'message-peek': isPeek(message) }"
           :data-seq="isMeeting ? message.seq : null">
-          <span v-if="message.who !== user.userId" class="chat-avatar" aria-hidden="true">{{ sender(message.who).slice(-2) }}</span>
+          <span v-if="message.who !== user.userId" class="chat-avatar" aria-hidden="true">
+            {{ isPeek(message) ? '피크' : sender(message.who).slice(-2) }}
+          </span>
           <div class="message-content">
             <div class="message-byline">
-              <b>{{ sender(message.who) }}</b>
+              <b>{{ isPeek(message) ? '피크' : sender(message.who) }}</b>
               <time :datetime="message.at">{{ timeFormat.format(new Date(message.at)) }}</time>
             </div>
             <button v-if="replay" type="button" class="message-bubble message-replay"
@@ -419,6 +435,7 @@ onBeforeUnmount(() => {
               :aria-label="`${message.payload.content} (${timeFormat.format(new Date(message.at))} 당시 보드 보기)`"
               @click="openAt(message)">{{ message.payload.content }}</button>
             <p v-else class="message-bubble">{{ message.payload.content }}</p>
+            <PeekReplyCards v-if="workspaceChat && message.payload.peekCards?.length" :room-id="roomId" :cards="message.payload.peekCards" />
           </div>
         </div>
         </template>
@@ -429,8 +446,10 @@ onBeforeUnmount(() => {
     <p v-if="replay" class="replay-hint">메시지를 누르면 당시 보드가 열려요</p>
     <p v-if="sendError" class="send-error" role="alert">{{ sendError }}</p>
     <form class="conversation-composer" @submit.prevent="send">
-      <textarea v-model="draft" rows="1" maxlength="4000" placeholder="메시지 입력..." aria-label="메시지"
+      <textarea ref="composer" v-model="draft" rows="1" maxlength="4000"
+        :placeholder="workspaceChat ? '메시지 입력, @피크로 물어보기' : '메시지 입력…'" aria-label="메시지"
         :readonly="sending" @keydown.enter="onEnter"></textarea>
+      <button v-if="workspaceChat" type="button" class="peek-mention" :disabled="!canAskPeek" @click="askPeek">피크에게 묻기</button>
       <ProofreadControl v-model="draft" class="conversation-proofread" :token="token" :max-length="4000" :blocked="sending" />
       <button type="submit" class="chat-primary send-button" aria-label="전송" :disabled="!connected || !draft.trim() || sending">
         <ChatIcon name="send" />

@@ -148,9 +148,12 @@ const friendLabel = () => (notification.badgeCount ? `친구, 받은 요청 ${no
     </header>
     <main>
       <ChatRail :rooms="roomStore.rooms" :selected-room-id="selectedRoomId">
-        <template #workspaceAction>
-          <button type="button" class="workspace-tile tile-add" aria-label="워크스페이스 만들기"
-            title="워크스페이스 만들기" @click="openCreateWorkspace"><ChatIcon name="plus" /></button>
+        <template #workspaceAction="{ expanded }">
+          <button type="button" class="rail-item rail-action" aria-label="워크스페이스 만들기"
+            :title="expanded ? undefined : '워크스페이스 만들기'" @click="openCreateWorkspace">
+            <span class="workspace-tile tile-add"><ChatIcon name="plus" /></span>
+            <span v-if="expanded" class="rail-name">워크스페이스 만들기</span>
+          </button>
         </template>
       </ChatRail>
       <slot :open-create-workspace="openCreateWorkspace" />

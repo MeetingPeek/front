@@ -16,7 +16,7 @@ export class EventError extends Error {
 }
 
 // API 요소 종류 → 화면 요소 종류. NOTE는 예전 회의 테스트 데이터 이름이다 (docs/canvas.md).
-const TYPE_NAMES = { MEMO: 'memo', NOTE: 'memo', TEXT: 'text', RECT: 'rect', ELLIPSE: 'ellipse', DIAMOND: 'diamond', ARROW: 'arrow', STROKE: 'stroke' }
+const TYPE_NAMES = { MEMO: 'memo', NOTE: 'memo', TEXT: 'text', TABLE: 'table', RECT: 'rect', ELLIPSE: 'ellipse', DIAMOND: 'diamond', ARROW: 'arrow', STROKE: 'stroke' }
 
 export function screenType(apiType) {
   const type = TYPE_NAMES[String(apiType).toUpperCase()]

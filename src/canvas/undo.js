@@ -39,7 +39,7 @@ export function inverseOf(step, lookup, newId) {
     if (!Object.entries(step.after).every(([k, v]) => same(el[k], v))) return { skipped: 'changed' }
     const op = { kind: 'update', id: step.id, changes: clone(step.before) }
     // 본문 수정은 서버가 버전을 확인한다(back docs/canvas.md).
-    if ('text' in step.before) op.baseVersion = el.version
+    if (['text', 'cells', 'columnWidths', 'rowHeights'].some(key => key in step.before)) op.baseVersion = el.version
     return { op }
   }
   if (step.kind === 'delete') {

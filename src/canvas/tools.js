@@ -5,6 +5,7 @@ export const TOOLS = [
   { id: 'select', label: '선택', key: 'V', icon: 'M4 3l16 10-7 1-3 7z' },
   { id: 'memo', label: '메모', key: 'M', once: true, icon: 'M4 4h16v11l-5 5H4z M15 20v-5h5' },
   { id: 'text', label: '텍스트', key: 'T', once: true, icon: 'M4 7V4h16v3M12 4v16M8 20h8' },
+  { id: 'table', label: '표', key: 'G', once: true, icon: 'M4 5h16v14H4zM4 10h16M4 14h16M10 5v14M15 5v14' },
   { id: 'rect', label: '사각형', key: 'R', once: true, icon: 'M4 6h16v12H4z' },
   { id: 'ellipse', label: '원', key: 'O', once: true, icon: 'M12 5c4.4 0 8 3.1 8 7s-3.6 7-8 7-8-3.1-8-7 3.6-7 8-7z' },
   { id: 'diamond', label: '마름모', key: 'D', once: true, icon: 'M12 3l9 9-9 9-9-9z' },

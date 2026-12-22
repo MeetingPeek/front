@@ -1,6 +1,6 @@
 <script setup>
 // 프로토타입의 떠 있는 도구 막대. 선택된 도구는 노란 배경입니다.
-// 메모, 도형, 화살표는 더블클릭하면 고정되어 이어서 만들 수 있고, 버튼에 자물쇠가 붙습니다.
+// 메모, 표, 도형, 화살표는 더블클릭하면 고정되어 이어서 만들 수 있고, 버튼에 자물쇠가 붙습니다.
 import { TOOLS } from './tools.js'
 
 defineProps({ tool: { type: String, required: true }, locked: Boolean })
