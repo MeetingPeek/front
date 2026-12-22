@@ -19,6 +19,23 @@ export const FILLS = ['yellow', 'blue', 'green', 'pink', 'white', 'none']
 export const TEXT_COLORS = ['ink', 'white', 'yellow', 'blue', 'green', 'pink']
 export const TEXT_ALIGNS = ['left', 'center', 'right']
 export const FONT_SIZE = { min: 12, max: 72 }
+export const TABLE_LIMITS = { rows: 10, columns: 10, cellLength: 200, totalLength: 8000 }
+export const TABLE_CELL_MIN = { width: 56, height: 30 }
+
+export const emptyCells = (rows = 3, columns = 3) =>
+  Array.from({ length: rows }, () => Array(columns).fill(''))
+
+export const tableTextLength = cells =>
+  cells.reduce((total, row) => total + row.reduce((length, cell) => length + cell.length, 0), 0)
+
+function tableCells(cells) {
+  if (!Array.isArray(cells) || !cells.length || cells.length > TABLE_LIMITS.rows) return false
+  const columns = cells[0]?.length
+  return Number.isInteger(columns) && columns > 0 && columns <= TABLE_LIMITS.columns
+    && cells.every(row => Array.isArray(row) && row.length === columns
+      && row.every(cell => typeof cell === 'string' && cell.length <= TABLE_LIMITS.cellLength && !cell.includes('\0')))
+    && tableTextLength(cells) <= TABLE_LIMITS.totalLength
+}
 
 // --- 값 검사 ---
 const finite = v => Number.isFinite(v)
@@ -60,6 +77,7 @@ const LINE = {
 export const SCHEMA = {
   memo: { ...BOX, ...WRITING(19, 'center'), fill: prop('yellow', oneOf(FILLS)) },
   text: { ...BOX, ...WRITING(20, 'left') },
+  table: { ...BOX, width: prop(312, size), height: prop(132, size), cells: prop(emptyCells(), tableCells) },
   rect: { ...BOX, fill: prop('white', oneOf(FILLS)) },
   ellipse: { ...BOX, fill: prop('white', oneOf(FILLS)) },
   diamond: { ...BOX, fill: prop('white', oneOf(FILLS)) },

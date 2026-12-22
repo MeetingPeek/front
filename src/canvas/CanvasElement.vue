@@ -12,6 +12,13 @@ defineProps({
 <template>
   <div :data-id="el.id" :class="['el', el.type]" :style="boxStyle(el)">
     <template v-if="isWriting(el)">{{ el.text }}</template>
+    <table v-else-if="el.type === 'table'" class="canvas-grid" aria-label="표">
+      <tbody>
+        <tr v-for="(row, r) in el.cells" :key="r">
+          <td v-for="(cell, c) in row" :key="c" :data-row="r" :data-column="c" :title="cell"><span>{{ cell }}</span></td>
+        </tr>
+      </tbody>
+    </table>
     <svg v-else :width="Math.max(el.width, 1)" :height="Math.max(el.height, 1)">
       <rect v-if="el.type === 'rect'" class="shape" :style="{ fill: COLORS[el.fill] }" :width="el.width" :height="el.height" rx="10" />
       <ellipse
