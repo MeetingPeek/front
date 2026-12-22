@@ -385,7 +385,7 @@ async function copyInvite() {
             <CanvasView :key="roomId" :workspace-id="roomId" :user-id="auth.user.userId" />
             <small class="workspace-canvas-note">이 브라우저에서만 편집할 수 있어요</small>
           </section>
-          <ChatPanel v-if="chatOpen" :key="roomId" :room-id="roomId" :user="auth.user" :token="auth.token" :members="members"
+          <ChatPanel v-if="chatOpen" :key="roomId" :room-id="roomId" :user="auth.user" :token="auth.token" :members="members" workspace-chat
             @expired="expire" @room-event="onRoomEvent" @room-unavailable="refreshRooms" />
           <aside v-if="!boardOpen" id="workspace-members" class="workspace-members" :class="{ 'members-open': showMembers }" aria-label="워크스페이스 멤버">
             <p v-if="memberError" class="member-error" role="alert">{{ memberError }}</p>
