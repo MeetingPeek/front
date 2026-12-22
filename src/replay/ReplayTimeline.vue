@@ -3,6 +3,7 @@
 // 예시 복기 화면(/replay)과 실제 회의 복기가 같이 쓴다. 위치(pos)와 단위(unit)는 부모가 들고 v-model로 맞춘다.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { UNITS, position, step } from './events.js'
+import { timeReader } from './time.js'
 
 const PLAY_MS = 1600 // prototype-site와 같은 재생 간격
 
@@ -28,8 +29,20 @@ let ticking = null // 재생 중 내가 보낸 위치. 부모가 다른 곳으�
 
 const total = computed(() => props.events.length)
 const current = computed(() => props.events[props.pos - 1] ?? null)
-const timeOf = at => new Date(at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
-const stamp = computed(() => (current.value ? timeOf(current.value.at) : '시작'))
+const timeOf = computed(() => timeReader(props.events))
+const stamp = computed(() => (current.value ? timeOf.value(current.value.at) : { date: '', time: '시작', text: '시작' }))
+const progress = computed(() => (total.value ? props.pos / total.value : 0))
+
+// 말풍선이 캔버스 밖으로 나가지 않는 최대 폭. 날짜와 시간이 한 줄에 안 들어가면 시간이 다음 줄로 내려간다.
+const scrubber = ref(null)
+const stampRoom = ref(null)
+function fitStamp() {
+  const area = scrubber.value?.closest('.canvas')?.getBoundingClientRect()
+  if (!area) return
+  const bar = scrubber.value.getBoundingClientRect()
+  const center = bar.left + 8 + (bar.width - 16) * progress.value
+  stampRoom.value = Math.max(0, 2 * (Math.min(center - area.left, area.right - center) - 8))
+}
 const isLive = computed(() => props.live ?? props.pos >= total.value)
 // 프로토타입 paint(): 과거면 그 이벤트, 실시간이면 '현재'
 const label = computed(() => `${position(props.events, props.unit, props.pos)} · ${isLive.value ? '현재' : props.describe(current.value)}`)
@@ -70,6 +83,8 @@ watch(() => props.pos, value => {
   if (timer.value && value !== ticking) stop()
 })
 
+watch(progress, fitStamp, { flush: 'post' })
+
 onBeforeUnmount(stop)
 defineExpose({ stop })
 </script>
@@ -104,7 +119,7 @@ defineExpose({ stop })
       <button type="button" :disabled="!pos" :aria-label="'이전 ' + UNITS[unit].name" :title="'이전 ' + UNITS[unit].name" @click="move(-1)">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
       </button>
-      <div class="scrubber">
+      <div ref="scrubber" class="scrubber">
         <input
           type="range"
           min="0"
@@ -113,10 +128,14 @@ defineExpose({ stop })
           :value="pos"
           :disabled="!total"
           aria-label="통합 이벤트 순번"
-          :aria-valuetext="`${pos}/${total} · ${stamp} ${describe(current)}`"
+          :aria-valuetext="`${pos}/${total} · ${stamp.text} ${describe(current)}`"
+          @pointerdown="fitStamp"
+          @focus="fitStamp"
           @input="seek(+$event.target.value)"
         >
-        <span class="stamp" :style="{ '--progress': total ? pos / total : 0 }" aria-hidden="true">{{ stamp }}</span>
+        <span class="stamp" :style="{ '--progress': progress, maxWidth: stampRoom == null ? null : stampRoom + 'px' }" aria-hidden="true">
+          <span class="stamp-line"><span v-if="stamp.date">{{ stamp.date }}</span><span>{{ stamp.time }}</span></span>
+        </span>
       </div>
       <button type="button" :disabled="pos >= total" :aria-label="'다음 ' + UNITS[unit].name" :title="'다음 ' + UNITS[unit].name" @click="move(1)">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>

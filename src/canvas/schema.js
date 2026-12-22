@@ -28,14 +28,20 @@ const oneOf = list => v => list.includes(v)
 const fontSize = v => Number.isFinite(v) && v >= FONT_SIZE.min && v <= FONT_SIZE.max
 const pointList = v => Array.isArray(v) && v.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))
 
+const layer = v => Number.isInteger(v) && Math.abs(v) <= 1_000_000
+// 화살표 연결(links.js). 확정 전 도형은 임시 ID(문자열)일 수 있다.
+const ratio = v => Number.isFinite(v) && v >= 0 && v <= 1
+const link = v => v === null || (typeof v === 'object' && (Number.isInteger(v.elementId) || typeof v.elementId === 'string') && ratio(v.x) && ratio(v.y))
+
 const prop = (fallback, check) => ({ fallback, check })
 
-// 모든 요소: 왼쪽 위 기준 위치와 크기
+// 모든 요소: 왼쪽 위 기준 위치와 크기, 앞뒤 순서(layers.js)
 const BOX = {
   x: prop(0, finite),
   y: prop(0, finite),
   width: prop(0, size),
   height: prop(0, size),
+  z: prop(0, layer),
 }
 
 // 글자를 담는 요소: 내용과 글자 모양
@@ -56,14 +62,18 @@ export const SCHEMA = {
   text: { ...BOX, ...WRITING(20, 'left') },
   rect: { ...BOX, fill: prop('white', oneOf(FILLS)) },
   ellipse: { ...BOX, fill: prop('white', oneOf(FILLS)) },
-  arrow: { ...BOX, ...LINE },
+  diamond: { ...BOX, fill: prop('white', oneOf(FILLS)) },
+  arrow: { ...BOX, ...LINE, startLink: prop(null, link), endLink: prop(null, link) },
   stroke: { ...BOX, ...LINE },
 }
 
 export const ELEMENT_TYPES = Object.keys(SCHEMA)
 
-// 배열(points)은 깊게 복사한다. op나 다른 요소와 같은 배열을 나눠 쓰지 않기 위해서다.
-export const clone = v => (Array.isArray(v) ? v.map(clone) : v)
+// 배열(points)과 객체(화살표 연결)는 깊게 복사한다. op나 다른 요소와 같은 배열을 나눠 쓰지 않기 위해서다.
+export const clone = v => {
+  if (Array.isArray(v)) return v.map(clone)
+  return v && typeof v === 'object' ? { ...v } : v
+}
 
 export function defaultsFor(type) {
   return Object.fromEntries(Object.entries(SCHEMA[type]).map(([key, p]) => [key, clone(p.fallback)]))

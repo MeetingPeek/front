@@ -19,6 +19,10 @@ export function boxStyle(el) {
   return { left: el.x + 'px', top: el.y + 'px', ...size, ...(isWriting(el) ? textStyle(el) : {}) }
 }
 
+// 마름모: 박스의 네 변 가운데를 잇는다.
+export const diamondPoints = ({ x = 0, y = 0, width: w, height: h }) =>
+  `${x + w / 2},${y} ${x + w},${y + h / 2} ${x + w / 2},${y + h} ${x},${y + h / 2}`
+
 // 화살표 머리: 마지막 점에서 선 방향 반대로 두 갈래를 긋는다.
 export function arrowHead(points) {
   if (points.length < 2) return ''

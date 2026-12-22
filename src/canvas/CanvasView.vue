@@ -5,19 +5,23 @@ import { arrowFromPoints, limitPoints, pathData, strokeFromPoints } from './ops.
 import { useLiveCanvas } from './live.js'
 import { useAuthStore } from '../auth/store.js'
 import { defaultsFor } from './schema.js'
-import { arrowHead, isWriting, textStyle } from './render.js'
+import { arrowHead, diamondPoints, isWriting, textStyle } from './render.js'
 import { TOOL_BY_KEY } from './tools.js'
-import { COLOR_NAMES, STYLE_OPTIONS, commonValue, styleChanges } from './style.js'
+import { COLOR_NAMES, STYLE_OPTIONS, TEXT_SIZES, commonValue, styleChanges } from './style.js'
 import { createUndoHistory, stepFor } from './undo.js'
 import { COLORS } from './schema.js'
 import { enterFullscreen, exitFullscreen, fullscreen, syncFullscreen } from './fullscreen.js'
 import { handlesFor, resizeChanges } from './geometry.js'
+import { layerChanges, stacked, topZ } from './layers.js'
+import { SNAP_PX, anchorsNear, canSnapTo, nearestAnchor } from './snap.js'
+import { LINKS, detachChanges, followLinks, moveChanges } from './links.js'
 import { boxFrom, hitBox, toggle } from './selection.js'
 import { ZOOM, ZOOM_STEP, centerAt, centerOn, contentBox, edgeMarker, fitView, panBy, toScreen, toWorld, wheelFactor, zoomAt, zoomTo } from './camera.js'
 import CanvasToolbar from './CanvasToolbar.vue'
 import CanvasElement from './CanvasElement.vue'
 import ReplayTimeline from '../replay/ReplayTimeline.vue'
 import MeetingMascot from '../replay/MeetingMascot.vue'
+import { timeReader } from '../replay/time.js'
 import { describer, historyOf, restoredElement, useMeetingReplay } from '../replay/meetingReplay.js'
 import './canvas.css'
 import '../replay/replay.css'
@@ -47,9 +51,19 @@ const live = props.meetingId == null ? null : useLiveCanvas({
 })
 const store = live ? null
   : props.workspaceId == null ? useCanvasStore() : useWorkspaceCanvas(props.userId, props.workspaceId)
-// 화면이 읽는 요소들. 회의면 확정된 보드에 확정 전 내 편집을 겹친 모습이다.
-const els = computed(() => (live ? live.view.value.elements : store.elements))
-const list = computed(() => (live ? live.view.value.list : store.list))
+// 저장된 요소들. 회의면 확정된 보드에 확정 전 내 편집을 겹친 모습이다.
+const saved = computed(() => (live ? live.view.value : { elements: store.elements, list: store.list }))
+// 메모와 텍스트는 글이 길거나 글씨가 크면 저장된 높이보다 크게 그려진다. { id: 화면에 그려진 높이 }
+const drawnHeights = ref({})
+const asDrawn = el => (isWriting(el) ? { ...el, height: Math.max(el.height, drawnHeights.value[el.id] ?? 0) } : el)
+// 붙은 화살표를 도형의 지금 위치에 맞춘 목록(links.js). 도형의 저장된 높이는 바꾸지 않는다.
+function follow(items) {
+  const arrows = new Map(followLinks(items.map(asDrawn)).filter(el => el.type === 'arrow').map(el => [el.id, el]))
+  return items.map(el => arrows.get(el.id) ?? el)
+}
+// 화면이 읽는 요소들
+const list = computed(() => follow(saved.value.list))
+const els = computed(() => Object.fromEntries(list.value.map(el => [el.id, el])))
 // 요소를 바꾸는 유일한 길. 회의면 서버로 보내고, 아니면 바로 스토어에 넣는다.
 const commit = (op, opId) => (live ? live.commit(op, opId) : store.apply(op))
 // 새로 만든 요소가 서버 ID를 받으면 임시 ID를 서버 ID로 바꿔 읽는다.
@@ -58,7 +72,8 @@ const rid = id => (live && id != null ? live.resolveId(id) : id)
 // --- 되돌리기 (undo.js) ---
 // 사용자가 한 조작은 edit로 보내 기록한다. 한 번의 동작(여러 개 옮기기 등)에서 나온 조작은 한 묶음이다.
 const undoHistory = createUndoHistory()
-const lookup = id => els.value[rid(id)]
+// 되돌리기는 화면에 맞춘 화살표가 아니라 저장된 값으로 비교한다.
+const lookup = id => saved.value.elements[rid(id)]
 let pendingSteps = null
 function record(op) {
   const step = stepFor(op, op.kind === 'create' ? null : lookup(op.id))
@@ -76,6 +91,13 @@ function edit(op, opId) {
   record(op)
   commit(op, opId)
 }
+// 도형을 지우기 전에 붙은 화살표를 그 자리에 두고 연결을 끊는다. 지우기에 딸린 일이라 되돌리기에는 따로 남기지 않는다.
+function detach(ids) {
+  for (const c of detachChanges(list.value, ids)) commit({ kind: 'update', ...c })
+}
+// 새 요소는 늘 맨 앞에 만든다.
+const onTop = element => ({ ...element, z: topZ(list.value) })
+const create = element => edit({ kind: 'create', element: onTop(element) })
 const undoNotice = ref('')
 let undoNoticeTimer
 function showUndoNotice(text) {
@@ -92,6 +114,7 @@ function undoRedo(direction) {
   const opposite = []
   for (const op of taken.ops) {
     const step = stepFor(op, op.kind === 'create' ? null : lookup(op.id))
+    if (op.kind === 'delete') detach(taken.ops.filter(o => o.kind === 'delete').map(o => rid(o.id)))
     commit(op)
     if (step) opposite.push(step)
   }
@@ -106,8 +129,8 @@ const replay = props.meetingId == null ? null : useMeetingReplay(props.meetingId
 const past = computed(() => Boolean(replay?.active))
 const nameOf = who => props.members.find(m => m.userId === who)?.nickname ?? '참여자'
 const words = computed(() => describer(replay?.events ?? [], nameOf))
-const timeOf = at => new Date(at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
-const stamp = computed(() => (replay?.current ? timeOf(replay.current.at) : '시작'))
+const timeOf = computed(() => timeReader(replay?.events ?? []))
+const stamp = computed(() => (replay?.current ? timeOf.value(replay.current.at).text : '시작'))
 const focusId = computed(() => (replay?.current?.el != null ? String(replay.current.el) : null))
 // 캔버스 영역. 보드는 경계 없이 이 안에서 옮기고 확대한다(camera.js).
 const viewport = ref(null)
@@ -221,7 +244,7 @@ const editing = ref(null) // 편집을 시작할 때의 version과 originalText�
 
 const draftBox = computed(() => {
   const d = draft.value
-  if (d?.type !== 'rect' && d?.type !== 'ellipse') return null
+  if (!['rect', 'ellipse', 'diamond'].includes(d?.type)) return null
   return {
     x: Math.min(d.x0, d.x1),
     y: Math.min(d.y0, d.y1),
@@ -237,32 +260,55 @@ function newId() {
 // 화면에 그릴 모습. 옮기거나 크기를 바꾸는 중이면 아직 확정 안 된 값을 덮어 보여 준다.
 function display(el) {
   const d = drag.value
-  if (d && d.ids.some(x => rid(x) === el.id)) return { ...el, x: el.x + d.dx, y: el.y + d.dy }
+  if (d?.moved && d.ids.some(x => rid(x) === el.id)) return { ...el, ...moveChanges(el, d.ids.map(rid), d.dx, d.dy) }
   const r = resize.value
   if (r?.changes && rid(r.id) === el.id) return { ...el, ...r.changes }
   return el
 }
 
-const shown = computed(() => (past.value ? replay.board.list : list.value.map(display)))
+// 과거 보드의 요소들. 붙은 화살표도 그 시점의 도형 위치에 맞춘다.
+const pastList = computed(() => (past.value ? follow(replay.board.list) : []))
+const shown = computed(() => stacked(past.value ? pastList.value : follow(list.value.map(display))))
 
-// --- 색 ---
-// 고른 요소에 배경이나 글자색이 있으면 도구 막대 아래에 색 막대를 띄운다. 여러 개를 고르면 한 번에 바꾼다.
+// --- 색과 글씨 크기 ---
+// 고른 요소에 배경이나 글자가 있으면 도구 막대 아래에 색 막대를 띄운다. 여러 개를 고르면 한 번에 바꾼다.
 const picked = computed(() => sel.value.map(id => els.value[rid(id)]).filter(Boolean))
 const styleBar = computed(() => {
   if (past.value || tool.value !== 'select' || editing.value || !picked.value.length) return null
   const fill = commonValue(picked.value, 'fill')
   const textColor = commonValue(picked.value, 'textColor')
-  return fill === undefined && textColor === undefined ? null : { fill, textColor }
+  const fontSize = commonValue(picked.value, 'fontSize')
+  return fill === undefined && textColor === undefined ? null : { fill, textColor, fontSize }
 })
 function setStyle(prop, value) {
   for (const c of styleChanges(picked.value, prop, value)) edit({ kind: 'update', id: c.id, changes: c.changes })
 }
 
+// 맨 앞으로(front), 맨 뒤로(back)
+function moveLayer(edge) {
+  const ids = sel.value.map(rid)
+  menu.value = null
+  for (const c of layerChanges(list.value, ids, edge)) edit({ kind: 'update', ...c })
+}
+
+// 그려진 높이를 읽는다. 글, 글씨 크기, 폭이 바뀌면(크기를 바꾸는 중에도) 다시 잰다.
+const placed = computed(() => (past.value ? replay.board.list : list.value.map(display)))
+function measureWriting() {
+  const next = {}
+  for (const el of placed.value.filter(isWriting)) {
+    const node = board.value?.querySelector(`[data-id="${CSS.escape(el.id)}"]`)
+    next[el.id] = node?.offsetHeight || drawnHeights.value[el.id] || 0 // 편집 중이라 숨었으면 전에 잰 값
+  }
+  drawnHeights.value = next
+}
+watch(() => placed.value.filter(isWriting).map(el => [el.id, el.width, el.height, el.fontSize, el.text].join('|')).join('\n'),
+  measureWriting, { flush: 'post' })
+
 // 선택 도구로 고른 요소에만 크기 조절 손잡이를 보여 준다.
 const handles = computed(() => {
   const el = els.value[rid(selectedId.value)]
   if (past.value || tool.value !== 'select' || editing.value || !el) return []
-  return handlesFor(display(el))
+  return handlesFor(asDrawn(display(el)))
 })
 
 // 글자 요소의 모양. 속성표의 값(색 이름, 글씨 크기, 정렬)을 CSS로 옮긴다.
@@ -271,6 +317,25 @@ function toBoard(e) {
   const r = viewport.value.getBoundingClientRect()
   return toWorld(cam.value, e.clientX - r.left, e.clientY - r.top)
 }
+
+// --- 화살표 자석 (snap.js) ---
+// 화살표 끝 가까이에 있는 도형의 붙을 점들과, 지금 붙은 점. { anchors, on }
+const snap = ref(null)
+// 붙을 점이 가까우면 그 점(link 포함)을, 아니면 그대로 돌려준다. Alt를 누르면 붙지 않는다.
+// other는 화살표의 반대쪽 끝이다. 두 끝이 한 점에 붙어 화살표가 사라지지 않게 그 점은 뺀다.
+function snapped(p, e, other = null) {
+  snap.value = null
+  if (e.altKey) return p
+  const z = cam.value.z
+  const shapes = list.value.filter(canSnapTo).map(asDrawn)
+  const anchors = anchorsNear(shapes, p, (SNAP_PX * 2) / z)
+    .filter(a => !other || Math.hypot(a.x - other.x, a.y - other.y) > 1)
+  if (!anchors.length) return p
+  const on = nearestAnchor(anchors, p, SNAP_PX / z)
+  snap.value = { anchors, on }
+  return on ?? p
+}
+watch([tool, past], () => (snap.value = null))
 
 function hitId(target) {
   return target?.closest?.('[data-id]')?.dataset.id ?? null
@@ -300,7 +365,7 @@ function commitEdit() {
   if (ed.id === null) {
     if (!ed.text.trim()) return
     const { type, x, y, width, height, text } = ed
-    edit({ kind: 'create', element: { id: newId(), type, x, y, width, height, text } })
+    create({ id: newId(), type, x, y, width, height, text })
   } else if (ed.originalText !== ed.text && (live || els.value[rid(ed.id)])) {
     edit({ kind: 'update', id: rid(ed.id), changes: { text: ed.text }, baseVersion: ed.version })
   }
@@ -345,7 +410,7 @@ function startMarquee(e) {
   const move = m => {
     const p = toBoard(m)
     marquee.value = boxFrom(p0.x, p0.y, p.x, p.y)
-    if (past.value) replay.select(hitBox(replay.board.list, marquee.value, base))
+    if (past.value) replay.select(hitBox(pastList.value, marquee.value, base))
     else sel.value = hitBox(list.value, marquee.value, base)
   }
   const up = () => {
@@ -402,7 +467,7 @@ function onPointerDown(e) {
     case 'select': {
       const handle = e.target.closest('[data-handle]')?.dataset.handle
       if (handle && els.value[rid(selectedId.value)]) {
-        resize.value = { id: rid(selectedId.value), handle, startX: e.clientX, startY: e.clientY, changes: null }
+        resize.value = { id: rid(selectedId.value), handle, startX: e.clientX, startY: e.clientY, height: asDrawn(els.value[rid(selectedId.value)]).height, changes: null }
         break
       }
       if (el && adding(e)) {
@@ -427,9 +492,14 @@ function onPointerDown(e) {
       return
     case 'rect':
     case 'ellipse':
-    case 'arrow':
+    case 'diamond':
       draft.value = { type: tool.value, x0: p.x, y0: p.y, x1: p.x, y1: p.y }
       break
+    case 'arrow': {
+      const from = snapped(p, e)
+      draft.value = { type: 'arrow', x0: from.x, y0: from.y, x1: from.x, y1: from.y, startLink: from.link, endLink: null }
+      break
+    }
     case 'pen': {
       const point = [Math.round(p.x), Math.round(p.y)]
       draft.value = { type: 'stroke', points: [point] }
@@ -450,13 +520,29 @@ function onPointerDown(e) {
 // 보드 위에서 움직이면 다른 참여자에게 내 커서를 보여 준다. 실제 전송은 live.js가 모아서 한다.
 function onBoardPointerMove(e) {
   if (live) live.moveCursor(toBoard(e))
+  // 화살표를 그리기 전에도 어디에 붙을지 보여 준다.
+  if (tool.value === 'arrow' && !past.value && !draft.value) snapped(toBoard(e), e)
 }
 
 function onPointerMove(e) {
   const r = resize.value
   if (r) {
     const el = els.value[rid(r.id)]
-    if (el) r.changes = resizeChanges(el, r.handle, (e.clientX - r.startX) / cam.value.z, (e.clientY - r.startY) / cam.value.z)
+    if (!el) return
+    let dx = (e.clientX - r.startX) / cam.value.z
+    let dy = (e.clientY - r.startY) / cam.value.z
+    let links = {}
+    if (el.type === 'arrow') {
+      const ends = handlesFor(el)
+      const end = ends.find(h => h.name === r.handle)
+      const at = snapped({ x: end.x + dx, y: end.y + dy }, e, ends.find(h => h !== end))
+      dx = at.x - end.x
+      dy = at.y - end.y
+      const key = LINKS[r.handle === 'start' ? 0 : 1]
+      if (at.link || el[key]) links = { [key]: at.link ?? null }
+    }
+    // 높이는 끌기 시작할 때 그려진 값으로 고정한다. 끄는 동안 글 줄이 바뀌어도 기준이 흔들리지 않는다.
+    r.changes = { ...resizeChanges({ ...el, height: r.height }, r.handle, dx, dy), ...links }
     return
   }
   const d = drag.value
@@ -475,7 +561,11 @@ function onPointerMove(e) {
     f.points.push(point)
     live?.strokePoint(point)
   }
-  else Object.assign(f, { x1: p.x, y1: p.y })
+  else {
+    const to = f.type === 'arrow' ? snapped(p, e, { x: f.x0, y: f.y0 }) : p
+    Object.assign(f, { x1: to.x, y1: to.y })
+    if (f.type === 'arrow') f.endLink = to.link
+  }
 }
 
 function onPointerUp() {
@@ -483,6 +573,7 @@ function onPointerUp() {
   window.removeEventListener('pointerup', onPointerUp)
   window.removeEventListener('pointercancel', onPointerUp)
 
+  snap.value = null
   const r = resize.value
   resize.value = null
   if (r?.changes && els.value[rid(r.id)]) edit({ kind: 'update', id: rid(r.id), changes: r.changes })
@@ -492,14 +583,11 @@ function onPointerUp() {
   // 여럿 고른 채 하나를 누르기만 했으면 그것만 고른다(프로토타입과 같다).
   if (d && !d.moved && d.ids.length > 1) sel.value = [d.id]
   if (d?.moved) {
-    for (const id of d.ids) {
-      const el = els.value[rid(id)]
-      if (!el) continue
-      edit({
-        kind: 'update',
-        id: rid(id),
-        changes: { x: Math.round(el.x + d.dx), y: Math.round(el.y + d.dy) },
-      })
+    // 저장하면 붙은 화살표의 위치가 바뀌므로 옮길 값을 먼저 모두 정한다.
+    const ids = d.ids.map(rid)
+    const moves = ids.filter(id => els.value[id]).map(id => ({ id, changes: moveChanges(els.value[id], ids, d.dx, d.dy) }))
+    for (const { id, changes } of moves) {
+      edit({ kind: 'update', id, changes: { ...changes, x: Math.round(changes.x), y: Math.round(changes.y) } })
     }
   }
 
@@ -507,21 +595,22 @@ function onPointerUp() {
   const box = draftBox.value
   draft.value = null
   if (f?.type === 'stroke') {
-    const element = strokeFromPoints(newId(), limitPoints(f.points))
+    const element = onTop(strokeFromPoints(newId(), limitPoints(f.points)))
     record({ kind: 'create', element })
     if (live) live.endStroke(element)
     else commit({ kind: 'create', element })
   } else if (f?.type === 'arrow') {
     // 거의 끌지 않은 화살표는 만들지 않는다. 방향을 알 수 없어서다.
     if (Math.hypot(f.x1 - f.x0, f.y1 - f.y0) < 8) return
-    const from = [Math.round(f.x0), Math.round(f.y0)]
-    const to = [Math.round(f.x1), Math.round(f.y1)]
-    edit({ kind: 'create', element: arrowFromPoints(newId(), from, to) })
+    // 변의 가운데는 정수가 아닐 수 있어 소수 첫째 자리까지 남긴다.
+    const round = v => Math.round(v * 10) / 10
+    const arrow = arrowFromPoints(newId(), [round(f.x0), round(f.y0)], [round(f.x1), round(f.y1)])
+    create({ ...arrow, startLink: f.startLink ?? null, endLink: f.endLink ?? null })
   } else if (box) {
     // 거의 끌지 않았으면 클릭한 자리에 기본 크기로 만든다.
     const small = box.width < 5 && box.height < 5
     const shape = small ? { x: box.x, y: box.y, ...SIZE.shape } : box
-    edit({ kind: 'create', element: { id: newId(), type: f.type, ...roundBox(shape) } })
+    create({ id: newId(), type: f.type, ...roundBox(shape) })
   }
 }
 
@@ -529,13 +618,17 @@ function roundBox({ x, y, width, height }) {
   return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) }
 }
 
-function erase(id) {
+// ids는 함께 지우는 요소들이다. 같이 지울 화살표는 연결을 끊을 필요가 없다.
+function erase(id, ids = [id]) {
   id = rid(id)
   const el = els.value[id]
   if (!el || (live && !live.canEditVersioned(id))) return
   sel.value = sel.value.filter(x => rid(x) !== id)
+  detach([id].concat(ids.filter(x => x !== id)))
   edit({ kind: 'delete', id, baseVersion: el.version })
 }
+
+const eraseAll = ids => ids.forEach(id => erase(id, ids))
 
 function onDoubleClick(e) {
   if (past.value || tool.value !== 'select') return
@@ -576,7 +669,7 @@ function onKeydown(e) {
   // Ctrl+A: 보드의 요소를 모두 고른다. 과거 보드에서도 된다.
   if (e.key.toLowerCase() === 'a' && (e.ctrlKey || e.metaKey) && !e.altKey) {
     e.preventDefault()
-    if (past.value) return replay.select(replay.board.list.map(el => el.id))
+    if (past.value) return replay.select(pastList.value.map(el => el.id))
     commitEdit()
     tool.value = 'select'
     sel.value = list.value.map(el => el.id)
@@ -595,11 +688,16 @@ function onKeydown(e) {
   }
   if ((e.key === 'Delete' || e.key === 'Backspace') && sel.value.length) {
     e.preventDefault()
-    return sel.value.map(rid).forEach(erase)
+    return eraseAll(sel.value.map(rid))
   }
   if (e.key === 'Escape') {
     sel.value = []
     return
+  }
+  // ]: 맨 앞으로, [: 맨 뒤로
+  if ((e.key === ']' || e.key === '[') && sel.value.length) {
+    e.preventDefault()
+    return moveLayer(e.key === ']' ? 'front' : 'back')
   }
   const next = TOOL_BY_KEY[e.key.toLowerCase()]
   if (next) tool.value = next
@@ -617,17 +715,19 @@ watch(past, on => {
 // 과거 보드에서 고른 요소를 현재 보드에 새 요소로 만들고 현재로 돌아온다(F-018, 프로토타입 restoreEls).
 // 새 생성 이벤트로 기록되고 과거 기록은 그대로다. 같은 요소가 아직 보드에 있으면 조금 비켜 놓는다.
 function restore() {
-  const picked = replay?.selected ?? []
+  // 붙은 화살표는 그 시점에 보이던 자리로 가져온다. 지금 보드의 도형에는 다시 붙이지 않는다.
+  const picked = pastList.value.filter(el => replay.selectedIds.includes(el.id))
+    .map(el => (el.type === 'arrow' ? { ...el, startLink: null, endLink: null } : el))
   if (!picked.length) return
-  const created = picked.map(el => restoredElement(el, { newId, exists: Boolean(els.value[el.id]) }))
+  const created = stacked(picked).map(el => restoredElement(el, { newId, exists: Boolean(els.value[el.id]) }))
   menu.value = null
   replay.goLive()
-  for (const element of created) edit({ kind: 'create', element })
+  created.forEach(create)
   tool.value = 'select'
   sel.value = created.map(el => el.id)
 }
 
-// 우클릭 메뉴(프로토타입과 같다): 과거 보드는 "현재로 가져오기", 실시간 보드는 "변경 이력 보기"와 "삭제".
+// 우클릭 메뉴(프로토타입과 같다): 과거 보드는 "현재로 가져오기", 실시간 보드는 "변경 이력 보기", "맨 앞으로", "맨 뒤로", "삭제".
 function onContextMenu(e) {
   const id = hitId(e.target)
   if (!id || !replay) return
@@ -661,12 +761,12 @@ function seekHistory(seq) {
 function deleteFromMenu() {
   const { ids } = menu.value
   menu.value = null
-  ids.forEach(erase)
+  eraseAll(ids)
 }
 
 // 과거 요소를 하나 고르면 오른쪽 위에 작은 "현재로 가져오기" 버튼 (여럿이면 우클릭 메뉴로)
 const restoreSpot = computed(() => {
-  const el = past.value && replay.selected.length === 1 ? replay.selected[0] : null
+  const el = past.value && replay.selected.length === 1 ? pastList.value.find(x => x.id === replay.selected[0].id) : null
   return el ? { left: el.x + (el.width ?? 0) + 'px', top: el.y + 'px' } : null
 })
 
@@ -674,6 +774,7 @@ watch(() => shown.value.length, frame)
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   document.addEventListener('fullscreenchange', onFullscreenChange)
+  measureWriting()
   frame()
   // 처음 크기는 바로 잰다. ResizeObserver는 화면이 그려질 때에야 알려 준다.
   if (viewport.value) {
@@ -698,27 +799,35 @@ onBeforeUnmount(() => {
   onPointerUp()
 })
 
-// 프로토타입 keysHelp와 같은 형식. 도구 단축키는 도구 버튼에 올리면 보인다.
+// 용도별 묶음. 도구 단축키는 도구 버튼에 올리면 보인다.
 const KEYS_HELP = [
-  ['클릭', '선택'],
-  ['Ctrl / Shift + 클릭', '여러 개 선택'],
-  ['Shift + 드래그', '범위 선택'],
-  ['Ctrl + A', '전체 선택'],
-  ['드래그', '선택한 것 옮기기'],
-  ['모서리 드래그', '크기 바꾸기'],
-  ['더블클릭', '내용 수정'],
-  ['우클릭', '이력, 삭제'],
-  ['Delete', '선택 삭제'],
-  ['Esc', '선택 해제'],
-  ['Shift + Enter', '메모 줄바꿈'],
-  ['빈 곳 드래그, 휠', '화면 이동'],
-  ['Ctrl + 휠', '확대, 축소'],
-  ['Ctrl + ＋ / −', '확대, 축소'],
-  ['Ctrl + 0', '100%로'],
-  ['Ctrl + Z', '되돌리기'],
-  ['Ctrl + Shift + Z', '다시 실행'],
-  ['F', '전체화면'],
-  ['Esc', '전체화면 끝내기'],
+  { title: '선택', keys: [
+    ['클릭', '선택'],
+    ['Ctrl / Shift + 클릭', '여러 개 선택'],
+    ['Shift + 드래그', '범위 선택'],
+    ['Ctrl + A', '전체 선택'],
+    ['Esc', '선택 해제'],
+  ] },
+  { title: '편집', keys: [
+    ['드래그', '옮기기'],
+    ['모서리 드래그', '크기 바꾸기'],
+    ['더블클릭', '내용 수정'],
+    ['Shift + Enter', '메모 줄바꿈'],
+    ['Delete', '삭제'],
+    ['우클릭', '이력, 순서, 삭제'],
+    ['] / [', '맨 앞으로 / 맨 뒤로'],
+    ['Alt + 화살표 끌기', '도형에 안 붙이기'],
+  ] },
+  { title: '화면', keys: [
+    ['빈 곳 드래그, 휠', '이동'],
+    ['Ctrl + 휠, ＋, −', '확대, 축소'],
+    ['Ctrl + 0', '100%로'],
+    ['F / Esc', '전체화면 켜기 / 끄기'],
+  ] },
+  { title: '되돌리기', keys: [
+    ['Ctrl + Z', '되돌리기'],
+    ['Ctrl + Shift + Z', '다시 실행'],
+  ] },
 ]
 // '+', '/', ','는 키가 아니라 이음 기호로 그린다.
 const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.test(w) }))
@@ -729,20 +838,25 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
     <div class="canvas dots" :class="{ gliding, 'timeline-tucked': tucked }" :style="dotsStyle">
       <div class="keys">
         <button type="button" aria-label="단축키 도움말" aria-describedby="keys-list">?</button>
-        <dl id="keys-list" role="tooltip">
-          <template v-for="[k, v] in KEYS_HELP" :key="k">
-            <dt><template v-for="(p, i) in keyParts(k)" :key="i"><i v-if="p.sep">{{ p.w }}</i><kbd v-else>{{ p.w }}</kbd></template></dt>
-            <dd>{{ v }}</dd>
-          </template>
-        </dl>
+        <div id="keys-list" class="keys-list" role="tooltip">
+          <section v-for="group in KEYS_HELP" :key="group.title">
+            <b>{{ group.title }}</b>
+            <dl>
+              <template v-for="[k, v] in group.keys" :key="k">
+                <dt><template v-for="(p, i) in keyParts(k)" :key="i"><i v-if="p.sep">{{ p.w }}</i><kbd v-else>{{ p.w }}</kbd></template></dt>
+                <dd>{{ v }}</dd>
+              </template>
+            </dl>
+          </section>
+        </div>
       </div>
-      <!-- 과거 시점이면 도구 막대 자리에 "14:23 · 읽기 전용 / 현재로 돌아가기" (프로토타입 paint()) -->
+      <!-- 과거 시점이면 도구 막대 자리에 "12월 21일 (월) 14:23 / 읽기 전용"과 "현재로 돌아가기" (프로토타입 paint()) -->
       <div v-if="past" class="tools history-bar" role="status">
-        <b>{{ stamp }} · 읽기 전용</b>
+        <b>{{ stamp }}<small>읽기 전용</small></b>
         <button type="button" class="primary" @click="replay.goLive()">현재로 돌아가기</button>
       </div>
       <CanvasToolbar v-else v-model="tool" />
-      <div v-if="styleBar" class="style-bar" role="toolbar" aria-label="색" @pointerdown.stop>
+      <div v-if="styleBar" class="style-bar" role="toolbar" aria-label="색과 글씨 크기" @pointerdown.stop>
         <div v-if="styleBar.fill !== undefined" class="swatches" role="group" aria-label="배경색">
           <span class="swatch-label" aria-hidden="true">배경</span>
           <button v-for="c in STYLE_OPTIONS.fill" :key="c" type="button" class="swatch" :class="'c-' + c"
@@ -755,6 +869,12 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
           <button v-for="c in STYLE_OPTIONS.textColor" :key="c" type="button" class="swatch letter" :class="'c-' + c"
             :style="{ '--c': COLORS[c] }" :aria-pressed="styleBar.textColor === c" :aria-label="`글자 ${COLOR_NAMES[c]}`"
             :title="`글자 ${COLOR_NAMES[c]}`" @click="setStyle('textColor', c)"><span aria-hidden="true">가</span></button>
+        </div>
+        <span v-if="styleBar.fontSize !== undefined" class="style-sep" aria-hidden="true" />
+        <div v-if="styleBar.fontSize !== undefined" class="swatches" role="group" aria-label="글씨 크기">
+          <span class="swatch-label" aria-hidden="true">크기</span>
+          <button v-for="(s, i) in TEXT_SIZES" :key="s.value" type="button" class="size" :style="{ fontSize: 11 + i * 3 + 'px' }"
+            :aria-pressed="styleBar.fontSize === s.value" :aria-label="`글씨 ${s.name}`" :title="`글씨 ${s.name}`" @click="setStyle('fontSize', s.value)">가</button>
         </div>
       </div>
       <!-- 오른쪽 위: 연결 상태와 전체화면. 화면 맞춤(줌 바의 네 모서리)과 헷갈리지 않게 대각선 화살표와 글자로 그린다. -->
@@ -788,13 +908,14 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
         :class="[past ? 'locked' : `tool-${tool}`, { panning: pan }]"
         @pointerdown="onPointerDown"
         @pointermove="onBoardPointerMove"
+        @pointerleave="!draft && !resize && (snap = null)"
         @dblclick="onDoubleClick"
         @contextmenu="onContextMenu"
         @wheel="onWheel"
       >
         <div ref="board" class="board" :style="boardStyle">
 
-          <!-- 모든 요소를 order 순서대로 그린다. 나중에 만든 것이 위에 온다. -->
+          <!-- 모든 요소를 앞뒤 순서(layers.js)대로 그린다. 뒤에 그린 것이 위에 온다. -->
           <CanvasElement
             v-for="el in shown"
             v-show="past || rid(editing?.id) !== el.id"
@@ -822,6 +943,14 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9z" /></svg>
                 변경 이력 보기
               </button>
+              <button type="button" role="menuitem" @click="moveLayer('front')">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M12 20V9M7 14l5-5 5 5" /></svg>
+                {{ menuCount }}맨 앞으로
+              </button>
+              <button type="button" role="menuitem" @click="moveLayer('back')">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20h14M12 4v11M7 10l5 5 5-5" /></svg>
+                {{ menuCount }}맨 뒤로
+              </button>
               <button type="button" role="menuitem" class="danger" @click="deleteFromMenu">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
                 {{ menuCount }}삭제
@@ -830,7 +959,7 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
             <template v-else>
               <b>변경 이력</b>
               <button v-for="e in history" :key="e.seq" type="button" role="menuitem" @click="seekHistory(e.seq)">
-                <time>{{ timeOf(e.at) }}</time><span class="who">{{ nameOf(e.who) }}</span><span class="grow">{{ words.kind(e) }}</span>
+                <time>{{ timeOf(e.at).text }}</time><span class="who">{{ nameOf(e.who) }}</span><span class="grow">{{ words.kind(e) }}</span>
               </button>
               <p v-if="!history.length">아직 기록이 없어요</p>
               <small>누르면 그때의 보드와 채팅으로 이동해요</small>
@@ -848,11 +977,15 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
               :rx="draftBox.width / 2"
               :ry="draftBox.height / 2"
             />
+            <polygon v-else-if="draftBox && draft.type === 'diamond'" :points="diamondPoints(draftBox)" />
             <template v-else-if="draft?.type === 'arrow'">
               <path class="ink" :d="pathData([[draft.x0, draft.y0], [draft.x1, draft.y1]])" />
               <path class="ink" :d="arrowHead([[draft.x0, draft.y0], [draft.x1, draft.y1]])" />
             </template>
             <path v-else-if="draft?.type === 'stroke'" class="ink" :d="pathData(draft.points)" />
+            <template v-if="snap">
+              <circle v-for="(a, i) in snap.anchors" :key="i" class="anchor" :class="{ on: a === snap.on }" :cx="a.x" :cy="a.y" :r="(a === snap.on ? 6 : 3.5) / cam.z" />
+            </template>
             <!-- 다른 참여자가 그리는 중인 펜. 저장되면 확정 획으로 바뀐다. -->
             <path v-for="s in live?.strokes.value" :key="s.key" class="ink remote" :style="{ stroke: s.color }" :d="pathData(s.points)" />
           </svg>
@@ -882,7 +1015,7 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
             v-model="editing.text"
             :class="['el', 'editor', editing.type]"
             :placeholder="editing.type === 'memo' ? '내용 입력 후 Enter' : '텍스트 입력 후 Enter'"
-            :style="{ left: editing.x + 'px', top: editing.y + 'px', width: editing.width + 'px', height: editing.height + 'px', ...textStyle(editing) }"
+            :style="{ left: editing.x + 'px', top: editing.y + 'px', width: editing.width + 'px', minHeight: editing.height + 'px', ...textStyle(editing) }"
             @keydown="onEditorKeydown"
             @blur="commitEdit"
           />
