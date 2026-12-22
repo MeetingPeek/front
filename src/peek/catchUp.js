@@ -29,7 +29,7 @@ export function catchUpError(error) {
   return '회의 내용은 그대로 있어요. 잠시 후 다시 시도해 주세요.'
 }
 
-const blank = () => ({ status: 'idle', items: [], error: '', untilSeq: 0 })
+const blank = () => ({ status: 'idle', headline: '', items: [], error: '', untilSeq: 0 })
 
 export const useCatchUp = meetingId => defineStore('peek:catch-up:' + meetingId, () => {
   const auth = useAuthStore()
@@ -86,7 +86,8 @@ export const useCatchUp = meetingId => defineStore('peek:catch-up:' + meetingId,
       let finished = false
       for await (const { event, data } of streamCatchUp(auth.token, meetingId, { afterSeq: all ? 0 : peek.base, signal: current.signal })) {
         if (current.signal.aborted) return
-        if (event === 'item') target.items.push(data)
+        if (event === 'headline') target.headline = data.headline ?? ''
+        else if (event === 'item') target.items.push(data)
         else if (event === 'done') {
           target.untilSeq = data.untilSeq ?? 0
           finished = true
