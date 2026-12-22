@@ -2,7 +2,7 @@
 // 회의 화면. prototype-site의 board()와 같다: 위에 "워크스페이스 / 회의 제목"과 멤버, 아래에 캔버스.
 // 복기 타임라인과 읽기 전용 과거 보드는 캔버스(CanvasView) 안에 있다. 여기서는 회의 이벤트를 처음 불러오고
 // AI 캐치업 근거 링크처럼 ?seq=12로 들어오면 그 시점을 연다.
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ChatIcon from '../chat/ChatIcon.vue'
 import { parseSeq, useMeetingReplay } from '../replay/meetingReplay.js'
@@ -18,7 +18,9 @@ const props = defineProps({
   userId: { type: Number, required: true },
   token: { type: String, required: true },
   members: { type: Array, default: () => [] },
+  shareText: { type: Function, required: true },
 })
+provide('shareMeetingText', props.shareText)
 const emit = defineEmits(['expired', 'workspace-changed', 'invite'])
 const CanvasView = defineAsyncComponent(() => import('../canvas/CanvasView.vue'))
 const route = useRoute()

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useCanvasStore, useMeetingCanvas, useWorkspaceCanvas } from './store.js'
 import { arrowFromPoints, limitPoints, pathData, strokeFromPoints } from './ops.js'
 import { useLiveCanvas } from './live.js'
@@ -150,6 +150,35 @@ function frame() {
 }
 // 캔버스 영역 크기. 화면 밖 참여자 표시(F-025)에 쓴다.
 const size = ref({ width: 0, height: 0 })
+const memoPreview = ref('')
+const previewMemo = computed(() => {
+  if (!memoPreview.value || past.value) return null
+  const bounds = contentBox(list.value.map(asDrawn))
+  const center = toWorld(cam.value, size.value.width * .65, size.value.height / 2)
+  return {
+    ...defaultsFor('memo'), type: 'memo', text: memoPreview.value, textAlign: 'left', fontSize: 16,
+    x: Math.round(bounds ? bounds.x + bounds.width + 32 : center.x - 165),
+    y: Math.round(bounds?.y ?? center.y - 100), width: 330, height: 200,
+  }
+})
+
+provide('peekMemo', {
+  preview(text) {
+    if (past.value || !live || !text.trim() || text.length > 10_000) return false
+    memoPreview.value = text
+    const item = previewMemo.value
+    goTo({ x: item.x + item.width / 2, y: item.y + item.height / 2 })
+    return true
+  },
+  clear() { memoPreview.value = '' },
+  approve() {
+    if (!previewMemo.value || live?.status.value !== 'live') return false
+    create({ ...previewMemo.value, id: newId() })
+    memoPreview.value = ''
+    return true
+  },
+})
+
 let sizeObserver = null
 // 테두리 표시를 두지 않는 여백: 위는 도구 막대, 회의면 아래는 복기 타임라인과 파란 친구 자리
 const EDGE = { top: 92, right: 12, bottom: props.meetingId == null ? 12 : 104, left: 12 }
@@ -948,6 +977,10 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
         @wheel="onWheel"
       >
         <div ref="board" class="board" :style="boardStyle">
+
+          <div v-if="previewMemo" class="peek-memo-ghost" aria-hidden="true"
+            :style="{ left: previewMemo.x + 'px', top: previewMemo.y + 'px', width: previewMemo.width + 'px',
+              minHeight: previewMemo.height + 'px' }">{{ previewMemo.text }}</div>
 
           <!-- 모든 요소를 앞뒤 순서(layers.js)대로 그린다. 뒤에 그린 것이 위에 온다. -->
           <CanvasElement

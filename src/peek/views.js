@@ -5,6 +5,7 @@
 // 근거 목록은 PeekSources.vue, 대기와 실패는 PeekStatus.vue를 함께 쓴다.
 // icon: 24x24 선 그림의 path, note(peek): 메뉴에서 제목 아래에 보일 설명
 import CatchUpView from './CatchUpView.vue'
+import MeetingSummaryView from './MeetingSummaryView.vue'
 
 export const VIEWS = [
   {
@@ -14,5 +15,21 @@ export const VIEWS = [
     note: peek => (peek.base === null ? '지금까지의 회의를 요약해요'
       : peek.missed.length ? `못 본 변경 ${peek.missed.length}개` : '새로운 내용이 없어요'),
     component: CatchUpView,
+  },
+  {
+    id: 'decisions',
+    title: '결정과 미해결 이슈',
+    icon: 'M4 6h16M4 12h10m-10 6h7m4-1 2 2 4-5',
+    note: () => '정리한 내용을 채팅이나 보드에 남겨요',
+    component: MeetingSummaryView,
+    props: { mode: 'decisions' },
+  },
+  {
+    id: 'minutes',
+    title: '30초 회의록',
+    icon: 'M6 3h9l4 4v14H6zm9 0v5h4M9 12h7m-7 4h7',
+    note: () => '회의 결론과 담당자별 할 일을 정리해요',
+    component: MeetingSummaryView,
+    props: { mode: 'minutes' },
   },
 ]

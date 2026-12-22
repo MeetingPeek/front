@@ -64,6 +64,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
       </header>
       <div class="peek-body">
         <component :is="current.component" v-if="current" :key="current.id" :meeting-id="meetingId" :time-of="timeOf"
+          v-bind="current.props"
           @busy="value => (busy = value)" />
         <template v-else>
           <button v-for="view in VIEWS" :key="view.id" type="button" class="peek-menu" @click="peek.show(view.id)">

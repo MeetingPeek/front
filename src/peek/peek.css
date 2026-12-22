@@ -64,3 +64,18 @@
 .canvas-page .peek-strip button:disabled{opacity:.3;cursor:default;transform:none}
 @media(prefers-reduced-motion:reduce){.peek-panel,.canvas-page .peek-source{animation:none}}
 @container(max-width:470px){.peek-strip{padding:5px 8px;gap:4px}.peek-strip-text :is(b,small){overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
+
+.peek-summary > .peek-action{margin-top:4px}
+.peek-note{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:center;margin-top:6px}
+.peek-check input{width:16px;height:16px;accent-color:var(--ink)}
+.peek-note textarea{width:100%;padding:6px;border:1px solid var(--line-strong);border-radius:8px;resize:vertical;font:inherit}
+.peek-task{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;padding:8px;background:var(--subtle);border-radius:8px}
+.peek-task p{flex:1 1 110px;margin:0;overflow-wrap:anywhere}
+.peek-task b{font-size:12px;color:var(--muted)}
+.peek-summary-actions,.peek-preview{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.peek-preview p{flex-basis:100%}
+.canvas-page .peek-action{padding:4px 11px;border:1px solid var(--ink);background:var(--sun);font-size:13px;white-space:nowrap}
+.canvas-page .peek-summary button:disabled{opacity:.45;cursor:default;transform:none}
+.peek-share-error{font-size:13px;color:var(--danger-ink)}
+.peek-memo-ghost{position:absolute;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere;
+  padding:16px;border:2px dashed var(--ink);border-radius:12px;background:#fff3bfdb;color:var(--ink);font-size:16px}

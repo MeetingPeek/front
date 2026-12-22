@@ -60,6 +60,11 @@ let memberRequest = 0
 
 const roomId = computed(() => Number(route.params.id))
 const meetingId = computed(() => route.name === 'workspace-meeting' ? Number(route.params.meetingId) : null)
+const meetingChat = ref(null)
+function shareMeetingText(text) {
+  if (!meetingChat.value) throw new Error('회의 채팅에 연결된 뒤 다시 시도해 주세요.')
+  return meetingChat.value.shareText(text)
+}
 const boardOpen = computed(() => meetingId.value !== null || route.query.view === 'canvas')
 const chatOpen = computed(() => !boardOpen.value && route.query.view === 'chat')
 const meetingsOpen = computed(() => !boardOpen.value && !chatOpen.value)
@@ -367,9 +372,10 @@ async function copyInvite() {
             @expired="expire" @workspace-changed="refreshWorkspace" />
           <MeetingBoard v-else-if="meetingId !== null" :key="roomId + ':' + meetingId"
             :room-id="roomId" :room-name="room.name" :meeting-id="meetingId" :token="auth.token" :user-id="auth.user.userId" :members="members"
+            :share-text="shareMeetingText"
             @expired="expire" @workspace-changed="refreshWorkspace" @invite="openDialog('invite')">
             <template #chat="{ meeting }">
-              <ChatPanel title="회의 채팅" :room-id="roomId" :meeting-id="meeting.meetingId"
+              <ChatPanel ref="meetingChat" title="회의 채팅" :room-id="roomId" :meeting-id="meeting.meetingId"
                 :user="auth.user" :token="auth.token" :members="members"
                 @expired="expire" @room-event="onRoomEvent"
                 @room-unavailable="router.replace(roomLocation(roomId))" />
