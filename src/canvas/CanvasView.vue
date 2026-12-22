@@ -20,7 +20,8 @@ import { ZOOM, ZOOM_STEP, centerAt, centerOn, contentBox, edgeMarker, fitView, p
 import CanvasToolbar from './CanvasToolbar.vue'
 import CanvasElement from './CanvasElement.vue'
 import ReplayTimeline from '../replay/ReplayTimeline.vue'
-import MeetingMascot from '../replay/MeetingMascot.vue'
+import PeekDock from '../peek/PeekDock.vue'
+import { usePeek } from '../peek/store.js'
 import { timeReader } from '../replay/time.js'
 import { describer, historyOf, restoredElement, useMeetingReplay } from '../replay/meetingReplay.js'
 import './canvas.css'
@@ -127,6 +128,7 @@ function undoRedo(direction) {
 // 회의면 보드 아래에 복기 타임라인이 늘 있다(prototype-site와 같다). 과거 시점이면 같은 캔버스가 읽기 전용 보드가 된다.
 const replay = props.meetingId == null ? null : useMeetingReplay(props.meetingId)
 const past = computed(() => Boolean(replay?.active))
+const peek = props.meetingId == null ? null : usePeek(props.meetingId)
 const nameOf = who => props.members.find(m => m.userId === who)?.nickname ?? '참여자'
 const words = computed(() => describer(replay?.events ?? [], nameOf))
 const timeOf = computed(() => timeReader(replay?.events ?? []))
@@ -639,6 +641,8 @@ function onDoubleClick(e) {
 // --- 단축키 ---
 
 function onKeydown(e) {
+  // 피크 패널이 열려 있으면 Esc는 패널부터 닫는다.
+  if (e.key === 'Escape' && peek?.open) return peek.close()
   if (e.key === 'Escape' && menu.value) {
     menu.value = null
     return
@@ -1051,7 +1055,8 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
         @update:pos="replay.seek"
         @update:unit="value => (replay.unit = value)"
       />
-      <MeetingMascot v-if="replay" :pose="pose" />
+      <PeekDock v-if="replay" :meeting-id="meetingId" :pose="pose" :board-height="size.height"
+        :time-of="at => timeOf(at).text" :describe="words.describe" />
 
       <!-- 줌 바: 오른쪽 아래. 캔버스가 좁으면 타임라인 위로 비켜 선다(canvas.css). -->
       <div class="zoom-bar" role="group" aria-label="확대·축소">

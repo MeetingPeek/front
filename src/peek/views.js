@@ -1,0 +1,18 @@
+// 피크 패널에 들어가는 화면 목록. 새 기능은 화면 파일을 만들고 여기에 한 줄 더하면 메뉴와 패널에 나온다.
+//
+// 화면이 받는 props: meetingId, timeOf(at) → 화면에 쓰는 시각
+// 화면이 보내는 이벤트: busy(Boolean) 답을 준비하는 중이면 피크가 읽는 표정을 짓는다
+// 근거 목록은 PeekSources.vue, 대기와 실패는 PeekStatus.vue를 함께 쓴다.
+// icon: 24x24 선 그림의 path, note(peek): 메뉴에서 제목 아래에 보일 설명
+import CatchUpView from './CatchUpView.vue'
+
+export const VIEWS = [
+  {
+    id: 'catch-up',
+    title: '캐치업',
+    icon: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
+    note: peek => (peek.base === null ? '지금까지의 회의를 요약해요'
+      : peek.missed.length ? `못 본 변경 ${peek.missed.length}개` : '새로운 내용이 없어요'),
+    component: CatchUpView,
+  },
+]

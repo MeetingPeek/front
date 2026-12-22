@@ -1,0 +1,14 @@
+// 피크(AI) API. 근거와 본 위치는 모두 회의 이벤트 순번(seq)을 쓴다.
+import { request, streamRequest } from '../http.js'
+
+const path = (meetingId, name) => `/api/meetings/${meetingId}/${name}`
+
+// 마지막으로 본 순번: { seq }. 본 적이 없으면 0
+export const getLastRead = (token, meetingId) => request(path(meetingId, 'last-read'), { token })
+export const saveLastRead = (token, meetingId, seq) =>
+  request(path(meetingId, 'last-read'), { token, method: 'PUT', body: { seq } })
+
+// afterSeq 다음 이벤트부터 요약한다. 0이면 처음부터.
+// item: { category, summary, sources: [{ seq, messageId, kind, time, label }] }, done: { untilSeq, empty, message }
+export const streamCatchUp = (token, meetingId, { afterSeq, signal }) =>
+  streamRequest(path(meetingId, 'catch-up'), { token, body: { afterSeq }, signal })

@@ -17,27 +17,82 @@ export class ApiError extends Error {
 
 // token이 있으면 Authorization: Bearer로 붙입니다.
 // 구글 가입 세션은 HttpOnly 쿠키라서 모든 요청에 credentials: 'include'를 둡니다.
-export async function request(path, { method = 'GET', body, token } = {}) {
+async function send(path, { method, body, token, accept, signal }) {
   const headers = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
+  if (accept) headers.Accept = accept
 
-  let res
   try {
-    res = await fetch(apiUrl(path), {
+    return await fetch(apiUrl(path), {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: 'include',
+      signal,
     })
-  } catch {
-    throw new ApiError(0, 'NETWORK_ERROR', '서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.')
+  } catch (error) {
+    if (signal?.aborted) throw error
+    throw networkError()
   }
+}
 
+const networkError = () => new ApiError(0, 'NETWORK_ERROR', '서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.')
+const responseError = (res, data) =>
+  new ApiError(res.status, data?.code ?? 'UNKNOWN_ERROR', data?.message ?? '잠시 후 다시 시도해 주세요.')
+
+export async function request(path, { method = 'GET', body, token } = {}) {
+  const res = await send(path, { method, body, token })
   if (res.status === 204) return null
   const data = await res.json().catch(() => null)
-  if (!res.ok) {
-    throw new ApiError(res.status, data?.code ?? 'UNKNOWN_ERROR', data?.message ?? '잠시 후 다시 시도해 주세요.')
-  }
+  if (!res.ok) throw responseError(res, data)
   return data
+}
+
+// SSE 응답을 받는 대로 { event, data }로 하나씩 넘깁니다. EventSource는 Authorization 헤더와 POST를 쓸 수 없어 fetch로 읽습니다.
+// 시작 전 실패(JSON 오류)와 스트림 중간의 error 이벤트를 모두 ApiError로 던집니다. signal로 취소하면 AbortError가 납니다.
+export async function* streamRequest(path, { method = 'POST', body, token, signal } = {}) {
+  const res = await send(path, { method, body, token, signal, accept: 'text/event-stream, application/json' })
+  if (!res.ok) throw responseError(res, await res.json().catch(() => null))
+  if (!res.body || !res.headers.get('content-type')?.includes('text/event-stream')) throw responseError(res, null)
+  try {
+    for await (const { event, data } of readSse(res.body)) {
+      const value = JSON.parse(data)
+      if (event === 'error') throw responseError(res, value)
+      yield { event, data: value }
+    }
+  } catch (error) {
+    if (error instanceof ApiError || signal?.aborted) throw error
+    if (error instanceof SyntaxError) throw responseError(res, null)
+    throw networkError()
+  }
+}
+
+// 바이트 조각이 글자나 줄 중간에서 끊겨도 빈 줄로 끝난 묶음만 내보냅니다. 끝나지 않은 마지막 묶음은 버립니다.
+export async function* readSse(body) {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  let rest = ''
+  let event = ''
+  let data = []
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return
+      const lines = (rest + decoder.decode(value, { stream: true })).split('\n')
+      rest = lines.pop()
+      for (const raw of lines) {
+        const line = raw.replace(/\r$/, '')
+        if (line === '') {
+          if (data.length) yield { event: event || 'message', data: data.join('\n') }
+          event = ''
+          data = []
+        } else if (line.startsWith('event:')) event = line.slice(6).trim()
+        else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''))
+      }
+    }
+  } finally {
+    // 중간에 그만 읽으면 서버에도 연결을 끊었다고 알린다.
+    await reader.cancel().catch(() => {})
+  }
 }
