@@ -5,6 +5,7 @@ import { getMeetingEvents } from '../meeting/api.js'
 import { openChatSocket } from './socket.js'
 import ChatIcon from './ChatIcon.vue'
 import PlaneBuddy from './PlaneBuddy.vue'
+import ProofreadControl from '../ai/ProofreadControl.vue'
 import { useMeetingReplay } from '../replay/meetingReplay.js'
 import { CLEAR_RECENT, clampChatHeight, fullscreen } from '../canvas/fullscreen.js'
 
@@ -405,6 +406,7 @@ onBeforeUnmount(() => {
     <form class="conversation-composer" @submit.prevent="send">
       <textarea v-model="draft" rows="1" maxlength="4000" placeholder="메시지 입력..." aria-label="메시지"
         :readonly="sending" @keydown.enter="onEnter"></textarea>
+      <ProofreadControl v-model="draft" class="conversation-proofread" :token="token" :max-length="4000" :blocked="sending" />
       <button type="submit" class="chat-primary send-button" aria-label="전송" :disabled="!connected || !draft.trim() || sending">
         <ChatIcon name="send" />
       </button>

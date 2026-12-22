@@ -19,6 +19,7 @@ import { boxFrom, hitBox, toggle } from './selection.js'
 import { ZOOM, ZOOM_STEP, centerAt, centerOn, contentBox, edgeMarker, fitView, panBy, toScreen, toWorld, wheelFactor, zoomAt, zoomTo } from './camera.js'
 import CanvasToolbar from './CanvasToolbar.vue'
 import CanvasElement from './CanvasElement.vue'
+import ProofreadControl from '../ai/ProofreadControl.vue'
 import ReplayTimeline from '../replay/ReplayTimeline.vue'
 import PeekDock from '../peek/PeekDock.vue'
 import { usePeek } from '../peek/store.js'
@@ -243,6 +244,27 @@ const drag = ref(null) // { id, ids, startX, startY, dx, dy, moved } 고른 것 
 const resize = ref(null) // { id, handle, startX, startY, changes }
 const draft = ref(null) // 사각형/원/화살표 { type, x0, y0, x1, y1 } | 펜 { type: 'stroke', points } | { type: 'erasing' }
 const editing = ref(null) // 편집을 시작할 때의 version과 originalText를 함께 보관한다.
+const proofreadAnchor = computed(() => {
+  if (!editing.value) return null
+  const { x, y, width } = editing.value
+  const { width: viewWidth, height: viewHeight } = size.value
+  const edge = toScreen(cam.value, x + width, y)
+  const left = Math.max(8, Math.min(edge.x + 8, viewWidth - 44))
+  const top = Math.max(8, Math.min(edge.y, viewHeight - 44))
+  const panelWidth = Math.max(0, Math.min(280, viewWidth - 16))
+  const panelLeft = Math.max(8, Math.min(left, viewWidth - panelWidth - 8))
+  const above = top > viewHeight / 2
+  return {
+    above,
+    style: {
+      left: left + 'px',
+      top: top + 'px',
+      '--proofread-panel-left': (panelLeft - left) + 'px',
+      '--proofread-panel-width': panelWidth + 'px',
+      '--proofread-panel-height': Math.max(0, (above ? top : viewHeight - top - 36) - 16) + 'px',
+    },
+  }
+})
 
 const draftBox = computed(() => {
   const d = draft.value
@@ -373,6 +395,14 @@ function commitEdit() {
   }
 }
 
+function onEditorFocusOut(event) {
+  if (!event.relatedTarget?.closest?.('.editor, .canvas-proofread')) commitEdit()
+}
+
+function keepEditorFocus(event) {
+  if (event.target.closest('button')) event.preventDefault()
+}
+
 function onEditorKeydown(e) {
   if (e.isComposing) return // 한글 조합 중 엔터는 글자 확정용
   if (e.key === 'Enter' && !e.shiftKey) {
@@ -430,7 +460,7 @@ const adding = e => e.ctrlKey || e.metaKey || e.shiftKey
 
 // 휠: 화면 이동. Ctrl(맥은 Cmd) + 휠, 트랙패드 핀치: 마우스 위치를 기준으로 확대·축소.
 function onWheel(e) {
-  if (e.target.closest?.('.el-pop')) return // 변경 이력 목록은 그 안에서 스크롤한다
+  if (e.target.closest?.('.el-pop, .canvas-proofread')) return // 변경 이력과 교정 결과는 그 안에서 스크롤한다
   e.preventDefault()
   touched = true
   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? viewport.value.clientHeight : 1
@@ -647,7 +677,7 @@ function onKeydown(e) {
     menu.value = null
     return
   }
-  if (e.target.closest?.('textarea, input')) return
+  if (e.target.closest?.('textarea, input, .canvas-proofread')) return
   // 전체화면은 Esc로 끝낸다. 브라우저 전체화면이면 브라우저가 먼저 끝내고, 창 안 전체화면이면 여기서 끝낸다.
   if (e.key === 'Escape' && fullscreen.value) {
     void exitFullscreen()
@@ -1020,10 +1050,15 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
             :class="['el', 'editor', editing.type]"
             :placeholder="editing.type === 'memo' ? '내용 입력 후 Enter' : '텍스트 입력 후 Enter'"
             :style="{ left: editing.x + 'px', top: editing.y + 'px', width: editing.width + 'px', minHeight: editing.height + 'px', ...textStyle(editing) }"
+            maxlength="10000"
             @keydown="onEditorKeydown"
-            @blur="commitEdit"
+            @focusout="onEditorFocusOut"
           />
         </div>
+        <ProofreadControl v-if="editing && !past && auth.token" v-model="editing.text" class="canvas-proofread"
+          :class="{ 'proofread-above': proofreadAnchor.above }" :style="proofreadAnchor.style"
+          :token="auth.token" :max-length="10000" @focusout="onEditorFocusOut"
+          @pointerdown.stop @mousedown="keepEditorFocus" @dblclick.stop />
       </div>
       <p v-if="!past && !list.length && !editing" class="empty">메모나 펜으로 회의를 시작해 보세요.</p>
 

@@ -64,6 +64,11 @@
 textarea.editor{margin:0;border:0;outline:3px solid var(--sky);outline-offset:3px;resize:none;field-sizing:content;font:inherit;color:inherit;user-select:text}
 textarea.editor.memo{font-weight:800;padding:40px 12px 12px}
 textarea.editor.text{font-weight:800;background:rgb(255 255 255/.7)}
+.canvas-proofread{position:absolute;z-index:7}
+.canvas-proofread .proofread-trigger{border:1px solid var(--line-strong);background:var(--paper)}
+.canvas-proofread .proofread-feedback{position:absolute;top:calc(100% + 8px);left:var(--proofread-panel-left);
+  width:var(--proofread-panel-width);max-height:var(--proofread-panel-height);overflow:auto}
+.canvas-proofread.proofread-above .proofread-feedback{top:auto;bottom:calc(100% + 8px)}
 
 /* 왼쪽 위 단축키 도움말: 평소엔 작고 흐리게, 올리면 펼침 */
 .keys{position:absolute;z-index:4;top:12px;left:12px}
