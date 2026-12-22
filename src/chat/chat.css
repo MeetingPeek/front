@@ -222,6 +222,7 @@
 @keyframes vanish { 70% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .chat-app .scene * { transition: none !important; animation: none !important; } }
 
+.conversation-proofread { margin-inline: 16px; flex-shrink: 0; }
 .conversation-composer {
   display: flex;
   align-items: end;

@@ -12,6 +12,7 @@ import { useNotificationStore } from './notifications.js'
 import UserAvatar from './UserAvatar.vue'
 import ChatRail from './ChatRail.vue'
 import ChatIcon from '../chat/ChatIcon.vue'
+import ProofreadControl from '../ai/ProofreadControl.vue'
 import logo from '../logo.png'
 import './app.css'
 import '../chat/chat.css'
@@ -183,6 +184,7 @@ const friendLabel = () => (notification.badgeCount ? `친구, 받은 요청 ${no
       <form class="workspace-form" @submit.prevent="createWorkspace">
         <label for="space-name">워크스페이스 이름</label>
         <input id="space-name" v-model="roomName" required maxlength="100" placeholder="예: 미팅피크" :readonly="creating" autofocus>
+        <ProofreadControl v-model="roomName" :token="auth.token" :max-length="100" :blocked="creating" />
         <p v-if="createError" class="dialog-error" role="alert">{{ createError }}</p>
         <div class="dialog-actions">
           <button type="button" class="chat-outline" :disabled="creating" @click="createDialog.close()">취소</button>
