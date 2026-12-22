@@ -131,6 +131,9 @@ export function useLiveCanvas({ meetingId, workspaceId, store, token, me }) {
         for (const { op, opId } of result.dropped) {
           if (op.kind === 'update' && Object.hasOwn(op.changes, 'text')) {
             unsavedText.value.set(opId, op.changes.text)
+          } else {
+            const cells = op.kind === 'create' ? op.element.cells : op.changes?.cells
+            if (cells) unsavedText.value.set(opId, cells.map(row => row.join('\t')).join('\n'))
           }
         }
         showNotice(errorText(result.error))

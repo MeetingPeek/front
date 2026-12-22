@@ -52,7 +52,7 @@ export function restoredElement(el, { newId, exists = false }) {
 
 // 타임라인과 변경 이력에 쓰는 이벤트 설명: "지호 메모 추가", "민준 채팅"
 const KIND = { CHAT: '채팅', ELEMENT_CREATE: '추가', ELEMENT_UPDATE: '수정', ELEMENT_DELETE: '삭제' }
-const TYPE_NAME = { MEMO: '메모', NOTE: '메모', TEXT: '텍스트', RECT: '사각형', ELLIPSE: '원', DIAMOND: '마름모', ARROW: '화살표', STROKE: '펜' }
+const TYPE_NAME = { MEMO: '메모', NOTE: '메모', TEXT: '텍스트', TABLE: '표', RECT: '사각형', ELLIPSE: '원', DIAMOND: '마름모', ARROW: '화살표', STROKE: '펜' }
 export function describer(events, nameOf) {
   // 요소 종류는 만든 이벤트에만 있으므로 요소 번호로 찾아 둔다.
   const typeOf = Object.fromEntries(events.filter(e => e.type === 'ELEMENT_CREATE').map(e => [e.el, e.payload?.type]))

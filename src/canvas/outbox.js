@@ -10,7 +10,7 @@
 import { applyOp } from './ops.js'
 import { LINKS, mapLinks } from './links.js'
 
-const API_TYPE = { memo: 'MEMO', text: 'TEXT', rect: 'RECT', ellipse: 'ELLIPSE', diamond: 'DIAMOND', arrow: 'ARROW', stroke: 'STROKE' }
+const API_TYPE = { memo: 'MEMO', text: 'TEXT', table: 'TABLE', rect: 'RECT', ellipse: 'ELLIPSE', diamond: 'DIAMOND', arrow: 'ARROW', stroke: 'STROKE' }
 const isServerId = id => /^\d+$/.test(String(id))
 
 export function createOutbox({ send, newOpId }) {

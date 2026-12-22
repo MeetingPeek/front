@@ -4,7 +4,7 @@ import { useCanvasStore, useMeetingCanvas, useWorkspaceCanvas } from './store.js
 import { arrowFromPoints, limitPoints, pathData, strokeFromPoints } from './ops.js'
 import { useLiveCanvas } from './live.js'
 import { useAuthStore } from '../auth/store.js'
-import { defaultsFor } from './schema.js'
+import { defaultsFor, TABLE_CELL_MIN } from './schema.js'
 import { arrowHead, diamondPoints, isWriting, textStyle } from './render.js'
 import { TOOL_BY_KEY } from './tools.js'
 import { COLOR_NAMES, STYLE_OPTIONS, TEXT_SIZES, commonValue, styleChanges } from './style.js'
@@ -19,6 +19,7 @@ import { boxFrom, hitBox, toggle } from './selection.js'
 import { ZOOM, ZOOM_STEP, centerAt, centerOn, contentBox, edgeMarker, fitView, panBy, toScreen, toWorld, wheelFactor, zoomAt, zoomTo } from './camera.js'
 import CanvasToolbar from './CanvasToolbar.vue'
 import CanvasElement from './CanvasElement.vue'
+import CanvasTableEditor from './CanvasTableEditor.vue'
 import ProofreadControl from '../ai/ProofreadControl.vue'
 import ReplayTimeline from '../replay/ReplayTimeline.vue'
 import PeekDock from '../peek/PeekDock.vue'
@@ -273,6 +274,10 @@ const drag = ref(null) // { id, ids, startX, startY, dx, dy, moved } 고른 것 
 const resize = ref(null) // { id, handle, startX, startY, changes }
 const draft = ref(null) // 사각형/원/화살표 { type, x0, y0, x1, y1 } | 펜 { type: 'stroke', points } | { type: 'erasing' }
 const editing = ref(null) // 편집을 시작할 때의 version과 originalText를 함께 보관한다.
+const tableEdit = ref(null)
+const tableTarget = computed(() => tableEdit.value?.id == null ? null : els.value[rid(tableEdit.value.id)])
+const tableConflict = computed(() => tableEdit.value?.id != null
+  && (!tableTarget.value || JSON.stringify(tableTarget.value.cells) !== JSON.stringify(tableEdit.value.cells)))
 const proofreadAnchor = computed(() => {
   if (!editing.value) return null
   const { x, y, width } = editing.value
@@ -326,6 +331,8 @@ const shown = computed(() => stacked(past.value ? pastList.value : follow(list.v
 // --- 색과 글씨 크기 ---
 // 고른 요소에 배경이나 글자가 있으면 도구 막대 아래에 색 막대를 띄운다. 여러 개를 고르면 한 번에 바꾼다.
 const picked = computed(() => sel.value.map(id => els.value[rid(id)]).filter(Boolean))
+const selectedTable = computed(() => (!past.value && tool.value === 'select' && picked.value.length === 1
+  && picked.value[0].type === 'table' ? picked.value[0] : null))
 const styleBar = computed(() => {
   if (past.value || tool.value !== 'select' || editing.value || !picked.value.length) return null
   const fill = commonValue(picked.value, 'fill')
@@ -405,6 +412,35 @@ async function startEdit(target) {
 function editExisting(el) {
   if (live && !live.canEditVersioned(el.id)) return
   startEdit({ ...el, originalText: el.text })
+}
+
+function editTable(el, point, cell = null) {
+  if (el && live && !live.canEditVersioned(el.id)) return
+  tableEdit.value = el
+    ? { id: el.id, cells: el.cells, cell }
+    : { id: null, ...defaultsFor('table'), x: Math.round(point.x), y: Math.round(point.y), cell }
+}
+
+function saveTable(cells) {
+  const draft = tableEdit.value
+  if (!draft || past.value || tableConflict.value) return
+  const target = tableTarget.value
+  if (target && live && !live.canEditVersioned(target.id)) return
+  const size = target ?? draft
+  const width = Math.max(size.width, cells[0].length * TABLE_CELL_MIN.width)
+  const height = Math.max(size.height, cells.length * TABLE_CELL_MIN.height)
+  if (!target) {
+    const id = newId()
+    create({ id, type: 'table', x: draft.x, y: draft.y, width, height, cells })
+    sel.value = [id]
+    tool.value = 'select'
+  } else if (JSON.stringify(target.cells) !== JSON.stringify(cells)) {
+    const changes = { cells }
+    if (width !== target.width) changes.width = width
+    if (height !== target.height) changes.height = height
+    edit({ kind: 'update', id: target.id, changes, baseVersion: target.version })
+  }
+  tableEdit.value = null
 }
 
 function editNew(type, p) {
@@ -551,6 +587,9 @@ function onPointerDown(e) {
       if (el && isWriting(el)) editExisting(el)
       else editNew(tool.value, p)
       return
+    case 'table':
+      editTable(el?.type === 'table' ? el : null, p)
+      return
     case 'rect':
     case 'ellipse':
     case 'diamond':
@@ -695,6 +734,10 @@ function onDoubleClick(e) {
   if (past.value || tool.value !== 'select') return
   const el = els.value[hitId(e.target)]
   if (el && isWriting(el)) editExisting(el)
+  else if (el?.type === 'table') {
+    const cell = e.target.closest('[data-row][data-column]')?.dataset
+    editTable(el, null, cell ? [Number(cell.row), Number(cell.column)] : null)
+  }
 }
 
 // --- 단축키 ---
@@ -770,6 +813,7 @@ function onKeydown(e) {
 watch(past, on => {
   menu.value = null
   if (!on) return
+  tableEdit.value = null
   commitEdit()
   onPointerUp()
   sel.value = []
@@ -939,6 +983,9 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
           <button v-for="(s, i) in TEXT_SIZES" :key="s.value" type="button" class="size" :style="{ fontSize: 11 + i * 3 + 'px' }"
             :aria-pressed="styleBar.fontSize === s.value" :aria-label="`글씨 ${s.name}`" :title="`글씨 ${s.name}`" @click="setStyle('fontSize', s.value)">가</button>
         </div>
+      </div>
+      <div v-else-if="selectedTable" class="style-bar">
+        <button type="button" @click="editTable(selectedTable)">표 편집</button>
       </div>
       <!-- 오른쪽 위: 연결 상태와 전체화면. 화면 맞춤(줌 바의 네 모서리)과 헷갈리지 않게 대각선 화살표와 글자로 그린다. -->
       <div class="corner">
@@ -1141,6 +1188,8 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
         </button>
       </div>
       <p v-if="past && replay.board.error" class="replay-error" role="alert">회의 기록이 맞지 않아요. 다시 불러와 주세요.</p>
+      <CanvasTableEditor v-if="tableEdit" :table="tableEdit" :conflict="tableConflict"
+        @save="saveTable" @close="tableEdit = null" />
     </div>
   </div>
 </template>
