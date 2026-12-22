@@ -57,6 +57,14 @@ void peek.enter()
 const onSeen = () => { if (document.visibilityState === 'visible') peek.markSeen() }
 watch(() => [replay.total, replay.active, replay.loaded, peek.base], onSeen)
 
+// 회의 목록의 "못 본 변경"으로 들어오면(?peek=catch-up) 캐치업을 바로 연다. 새로고침 때 다시 열리지 않게 주소에서는 지운다.
+watch(() => route.query.peek, value => {
+  if (value !== 'catch-up') return
+  peek.show(value)
+  const { peek: _, ...query } = route.query
+  void router.replace({ query })
+}, { immediate: true })
+
 // ?seq=12로 들어오면 그 순번 시점 보드를 연다. 없으면 회의 이벤트만 받아 둔다(타임라인 "N/N · 현재").
 watch(() => route.query.seq, value => {
   const seq = parseSeq(value)

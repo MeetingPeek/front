@@ -12,6 +12,17 @@ import { getLastRead, saveLastRead } from './api.js'
 
 export const SAVE_DELAY = 1000
 
+// 아직 끝나지 않은 본 위치 저장. 회의에서 나오자마자 목록을 받으면 방금 본 내용이 못 본 변경으로 세어지므로,
+// 목록은 이 저장을 기다렸다가 받는다. 저장이 늦어도 목록이 막히지 않게 SAVE_WAIT까지만 기다린다.
+export const SAVE_WAIT = 2000
+const saving = new Set()
+export async function seenSaved() {
+  if (!saving.size) return
+  let timer
+  await Promise.race([Promise.all(saving), new Promise(resolve => { timer = setTimeout(resolve, SAVE_WAIT) })])
+  clearTimeout(timer)
+}
+
 // 근거 목록을 화면에 보이는 순서대로 펼친다. groups: [{ items: [{ summary, sources: [{ seq }] }] }]
 export const tourEntries = groups =>
   groups.flatMap(group => group.items.flatMap(item => item.sources.map(({ seq }) => ({ text: item.summary, seq }))))
@@ -59,9 +70,10 @@ export const usePeek = meetingId => defineStore('peek:' + meetingId, () => {
     const before = saved
     if (seq <= before) return
     saved = seq
-    saveLastRead(auth.token, meetingId, seq).catch(() => {
+    const request = saveLastRead(auth.token, meetingId, seq).catch(() => {
       if (saved === seq) saved = before // 다음 변경 때 다시 저장한다
-    })
+    }).finally(() => saving.delete(request))
+    saving.add(request)
   }
 
   // 실시간 보드를 보고 있을 때만 부른다. 기준(base)을 읽기 전에 저장하면 못 본 내용이 0개가 되므로 기다린다.
