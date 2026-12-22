@@ -5,7 +5,7 @@ import { useAuthStore } from '../auth/store.js'
 import { useFriendStore } from '../friend/store.js'
 import { useNotificationStore } from '../app/notifications.js'
 import { inviteMessage, inviteState, useInviteStore } from './invites.js'
-import { issueInvite, listMembers } from './api.js'
+import { deleteRoom, issueInvite, leaveRoom, listMembers } from './api.js'
 import { useRoomStore } from './rooms.js'
 import { createRoomPresence, getPresence, presenceTopic, splitMembers } from './roomPresence.js'
 import { listMeetings } from '../meeting/api.js'
@@ -48,6 +48,7 @@ const meetingTitle = id => meetings.value.find(m => m.meetingId === id)?.title ?
 const requestingId = ref(null) // 지금 친구 요청을 보내는 멤버
 const dialog = ref(null)
 const action = ref('')
+const successorId = ref(null)
 const inviteLink = ref('')
 const inviteExpiry = ref('')
 const copied = ref(false)
@@ -63,6 +64,13 @@ const boardOpen = computed(() => meetingId.value !== null || route.query.view ==
 const chatOpen = computed(() => !boardOpen.value && route.query.view === 'chat')
 const meetingsOpen = computed(() => !boardOpen.value && !chatOpen.value)
 const room = computed(() => rooms.value.find(item => item.chatroomId === roomId.value))
+const isOwner = computed(() =>
+  (members.value.find(member => member.owner)?.userId ?? room.value?.ownerId) === auth.user?.userId)
+const canDelete = computed(() => !memberError.value && members.value.length === 1
+  && members.value[0].owner && members.value[0].userId === auth.user?.userId)
+const successors = computed(() => members.value.filter(member => member.userId !== auth.user?.userId))
+const canLeave = computed(() => !isOwner.value || (!memberError.value
+  && successors.value.some(member => member.userId === successorId.value)))
 const roomLocation = id => ({ name: 'workspace-chat', params: { id } })
 // 멤버 초대 창의 친구 목록. 이미 멤버인 친구와 초대를 보내 둔 친구는 버튼을 막습니다.
 const inviteFriends = computed(() => {
@@ -220,7 +228,9 @@ function onRoomEvent(event) {
 }
 
 async function openDialog(kind) {
+  if (busy.value) return
   action.value = kind
+  successorId.value = null
   inviteLink.value = ''
   inviteExpiry.value = ''
   copied.value = false
@@ -238,9 +248,38 @@ async function openDialog(kind) {
     invites.loadPending(roomId.value).catch(error => {
       if (error.status === 401) expire()
     })
+  } else {
+    void refreshMembers()
   }
   await nextTick()
   dialog.value.showModal()
+}
+
+async function confirmRoomAction() {
+  const deleting = action.value === 'delete'
+  if (busy.value || (deleting ? !canDelete.value : !canLeave.value)) return
+  const id = roomId.value
+  const token = auth.token
+  busy.value = true
+  actionError.value = ''
+  try {
+    if (deleting) await deleteRoom(token, id)
+    else await leaveRoom(token, id, isOwner.value ? successorId.value : null)
+    if (token !== auth.token) return
+    roomStore.remove(id)
+    if (id === roomId.value) dialog.value?.close()
+    notification.showToast(deleting ? '워크스페이스를 삭제했어요' : '워크스페이스에서 나왔어요')
+    await refreshRooms()
+  } catch (error) {
+    if (token !== auth.token) return
+    if (error.status === 401) return expire()
+    if (id !== roomId.value) return
+    actionError.value = error.message
+    if (error.status === 404) void refreshRooms()
+    if ([400, 403, 409].includes(error.status)) refreshWorkspace()
+  } finally {
+    busy.value = false
+  }
 }
 
 async function inviteFriend(item) {
@@ -296,9 +335,15 @@ async function copyInvite() {
         <!-- 회의에 들어가면 화면 전체가 회의가 된다(프로토타입 board()). 워크스페이스 제목과 탭은 회의 목록·공용 채팅에서만. -->
         <div v-if="meetingId === null" class="workspace-heading">
           <h1>{{ room.name }}</h1>
-          <button type="button" class="chat-outline invite-button" @click="openDialog('invite')">
-            <ChatIcon name="users" />멤버 초대
-          </button>
+          <div class="workspace-actions">
+            <button v-if="chatOpen" type="button" class="chat-outline" @click="openDialog('leave')">나가기</button>
+            <button v-if="meetingsOpen && canDelete" type="button" class="chat-outline" @click="openDialog('delete')">
+              팀 삭제
+            </button>
+            <button type="button" class="chat-outline" @click="openDialog('invite')">
+              <ChatIcon name="users" />멤버 초대
+            </button>
+          </div>
         </div>
         <div v-if="meetingId === null" class="workspace-tabs">
           <RouterLink :to="roomLocation(roomId)" class="workspace-tab"
@@ -316,7 +361,7 @@ async function copyInvite() {
         <div class="workspace-chat-body" :class="{ 'workspace-board-open': boardOpen, 'canvas-fullscreen': fullscreen && meetingId !== null }"
           :data-fullscreen-root="meetingId !== null ? '' : null">
           <MeetingList v-if="meetingsOpen" :key="roomId" :room-id="roomId" :token="auth.token" :user-id="auth.user.userId"
-            :is-workspace-owner="(members.find(member => member.owner)?.userId ?? room.ownerId) === auth.user.userId"
+            :is-workspace-owner="isOwner"
             @expired="expire" @workspace-changed="refreshWorkspace" />
           <MeetingBoard v-else-if="meetingId !== null" :key="roomId + ':' + meetingId"
             :room-id="roomId" :room-name="room.name" :meeting-id="meetingId" :token="auth.token" :user-id="auth.user.userId" :members="members"
@@ -421,6 +466,30 @@ async function copyInvite() {
             <button v-else type="button" class="chat-primary" :disabled="busy" @click="generateLink">
               {{ busy ? '만드는 중…' : '초대 링크 만들기' }}
             </button>
+          </div>
+        </template>
+        <template v-else-if="action === 'leave' || action === 'delete'">
+          <h2 id="chat-dialog-title">{{ action === 'delete' ? '정말 팀을 삭제할까요?' : '정말 팀에서 나갈까요?' }}</h2>
+          <p v-if="action === 'delete'">‘{{ room?.name }}’의 공용 채팅과 회의 기록이 모두 삭제됩니다.</p>
+          <p v-else-if="canDelete">혼자 남은 방장은 회의 목록에서 팀을 삭제할 수 있어요.</p>
+          <template v-else>
+            <p>‘{{ room?.name }}’ 워크스페이스에서 나갑니다.</p>
+            <label v-if="isOwner" class="successor-field">다음 방장
+              <select v-model="successorId" :disabled="busy">
+                <option :value="null" disabled>멤버를 선택해 주세요</option>
+                <option v-for="member in successors" :key="member.userId" :value="member.userId">
+                  {{ member.nickname }}
+                </option>
+              </select>
+            </label>
+          </template>
+          <p v-if="actionError || memberError" class="dialog-error" role="alert">{{ actionError || memberError }}</p>
+          <div class="dialog-actions">
+            <button type="button" class="chat-outline" :disabled="busy" @click="dialog.close()">취소</button>
+            <button v-if="action === 'delete'" type="button" class="danger-button" :disabled="busy || !canDelete"
+              @click="confirmRoomAction">팀 삭제</button>
+            <button v-else-if="!canDelete" type="button" class="danger-button" :disabled="busy || !canLeave"
+              @click="confirmRoomAction">{{ isOwner ? '위임하고 나가기' : '나가기' }}</button>
           </div>
         </template>
       </dialog>

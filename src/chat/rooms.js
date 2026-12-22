@@ -35,6 +35,13 @@ export const useRoomStore = defineStore('rooms', () => {
     rooms.value = [room, ...rooms.value.filter(item => item.chatroomId !== room.chatroomId)]
   }
 
+  function remove(roomId) {
+    // 나가기나 삭제가 완료되기 전 요청한 목록이 방을 다시 표시하지 않게 합니다.
+    version++
+    pending = null
+    rooms.value = rooms.value.filter(item => item.chatroomId !== roomId)
+  }
+
   function reset() {
     version++
     pending = null
@@ -42,5 +49,5 @@ export const useRoomStore = defineStore('rooms', () => {
     loaded.value = false
   }
 
-  return { rooms, loaded, load, add, reset }
+  return { rooms, loaded, load, add, remove, reset }
 })
