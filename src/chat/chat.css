@@ -57,6 +57,7 @@
 }
 
 .workspace-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.workspace-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .workspace-tabs {
   display: flex;
   align-items: stretch;
@@ -293,12 +294,23 @@
 .workspace-form, .invite-card { display: grid; gap: 12px; }
 .invite-card { justify-items: center; }
 .invite-label { display: grid; gap: 6px; margin: 12px 0 4px; }
+.successor-field { display: grid; gap: 6px; margin-top: 12px; }
+.successor-field select {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: white;
+  color: inherit;
+  font: inherit;
+}
+.successor-field select:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 
 @media (max-width: 760px) {
   .workspace-chat { padding: 18px 12px 0; }
   .workspace-heading h1 { font-size: 18px; }
-  .workspace-heading .invite-button { padding-inline: 8px; font-size: 13px; }
+  .workspace-actions button { padding-inline: 8px; font-size: 13px; }
   .workspace-tabs { gap: 10px; font-size: 13px; }
   .workspace-tabs .chat-icon { width: 16px; height: 16px; }
   .workspace-tabs .members-toggle { display: inline-flex; padding-inline: 4px; }

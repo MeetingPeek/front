@@ -6,6 +6,11 @@ const invitePath = token => root + '/invite/' + encodeURIComponent(token)
 export const listRooms = token => request(root, { token })
 export const createRoom = (token, name) => request(root, { token, method: 'POST', body: { name } })
 export const listMembers = (token, roomId) => request(root + '/' + roomId + '/member', { token })
+export const deleteRoom = (token, roomId) => request(root + '/' + roomId, { token, method: 'DELETE' })
+export function leaveRoom(token, roomId, successorId) {
+  const query = successorId == null ? '' : '?' + new URLSearchParams({ successorId })
+  return request(root + '/' + roomId + '/member/me' + query, { token, method: 'DELETE' })
+}
 export const listDirectChats = token => request('/api/direct-chat', { token })
 export const openDirectChat = (token, friendId) => request('/api/direct-chat/' + friendId, { token, method: 'POST' })
 // 그 메시지까지 읽음: { chatroomId, messageId, unreadCount } (back docs/direct-chat.md)

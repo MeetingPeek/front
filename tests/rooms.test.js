@@ -64,6 +64,19 @@ test('만든 워크스페이스는 목록 맨 앞에 한 번만 들어간다', a
   assert.deepEqual(rooms.rooms.map(r => r.chatroomId), [2, 1])
 })
 
+test('나가거나 삭제한 방은 이전 목록 응답이 도착해도 다시 표시하지 않는다', async () => {
+  serve([TEAM, STUDY])
+  const rooms = loggedIn()
+  await rooms.load()
+  const late = rooms.load()
+  rooms.remove(TEAM.chatroomId)
+  await late
+  assert.deepEqual(rooms.rooms, [STUDY])
+  list = [STUDY]
+  await rooms.load()
+  assert.deepEqual(rooms.rooms, [STUDY])
+})
+
 test('로그아웃하면 목록을 비우고 늦게 온 응답은 버린다', async () => {
   serve([TEAM])
   const rooms = loggedIn()
