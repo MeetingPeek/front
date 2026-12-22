@@ -28,7 +28,7 @@
 .canvas-page .peek-panel header button{padding:4px}
 .canvas-page .peek-panel header button:first-child{margin-left:-6px}
 .peek-body{position:relative;z-index:1;flex:1;min-height:0;overflow:auto;padding:12px 16px 16px;font-size:14px;scrollbar-width:thin}
-.peek-body h3{margin:0;font-size:15px;line-height:1.45}
+.peek-body h3{margin:0;font-size:15px;line-height:1.45;word-break:keep-all;overflow-wrap:anywhere}
 .peek-body h4{display:flex;align-items:center;gap:6px;margin:14px 0 0;font-size:13px}
 .peek-body h4:before{content:"";width:10px;height:10px;box-sizing:border-box;border:1.5px solid var(--ink);border-radius:3px;background:var(--sky)}
 .peek-body h4[data-kind=DECISION]:before{background:var(--mint)}

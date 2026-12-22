@@ -9,6 +9,6 @@ export const saveLastRead = (token, meetingId, seq) =>
   request(path(meetingId, 'last-read'), { token, method: 'PUT', body: { seq } })
 
 // afterSeq 다음 이벤트부터 요약한다. 0이면 처음부터.
-// item: { category, summary, sources: [{ seq, messageId, kind, time, label }] }, done: { untilSeq, empty, message }
+// headline: { headline } 한 줄 결론(없을 수 있음), item: { category, summary, sources: [{ seq, messageId, kind, time, label }] }, done: { untilSeq, empty, message }
 export const streamCatchUp = (token, meetingId, { afterSeq, signal }) =>
   streamRequest(path(meetingId, 'catch-up'), { token, body: { afterSeq }, signal })
