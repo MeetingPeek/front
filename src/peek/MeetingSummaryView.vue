@@ -18,11 +18,12 @@ const replay = useMeetingReplay(props.meetingId)
 const shareText = inject('shareMeetingText')
 const memo = inject('peekMemo')
 const minutes = computed(() => props.mode === 'minutes')
-const notes = computed(() => summary.result ? [
-  { id: 'DECISION', title: '결정 사항', items: summary.result.decisions },
-  { id: 'OPEN', title: '미해결 이슈', items: summary.result.issues },
+const draft = computed(() => summary.drafts?.[props.mode])
+const notes = computed(() => draft.value ? [
+  { id: 'DECISION', title: '결정 사항', items: draft.value.decisions },
+  { id: 'OPEN', title: '미해결 이슈', items: draft.value.issues },
 ] : [])
-const text = computed(() => summary.result ? summaryText(summary.result, minutes.value) : '')
+const text = computed(() => summary.result ? summaryText({ ...summary.result, ...draft.value }, minutes.value) : '')
 const stale = computed(() => summary.result && replay.total > summary.result.untilSeq)
 const previewing = ref(false)
 const sharing = ref(false)
@@ -102,6 +103,7 @@ async function copy() {
     </button>
     <template v-if="summary.result && !summary.loading">
       <p v-if="stale" class="peek-guide">정리 후 추가된 회의 기록이 있어요.</p>
+      <p v-if="summary.result.limited" class="peek-guide">기록이 많아 최근 대화와 주요 안건을 중심으로 정리했어요.</p>
       <template v-if="minutes">
         <PeekSources v-if="summary.result.conclusion" :meeting-id="meetingId" :time-of="timeOf"
           :groups="[{ id: 'conclusion', title: '한 줄 결론', items: [summary.result.conclusion] }]" />
