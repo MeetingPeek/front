@@ -1,6 +1,7 @@
 <script setup>
 // 회의 캔버스 왼쪽 아래 피크와 패널, 위쪽 근거 띠. 화면 내용은 views.js에 등록된 컴포넌트가 채운다.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import MeetingMascot from '../replay/MeetingMascot.vue'
 import { useMeetingReplay } from '../replay/meetingReplay.js'
 import PeekIcon from './PeekIcon.vue'
@@ -17,6 +18,7 @@ const props = defineProps({
 })
 const peek = usePeek(props.meetingId)
 const replay = useMeetingReplay(props.meetingId)
+const route = useRoute()
 const helper = ref(null)
 const panel = ref(null)
 const busy = ref(false)
@@ -26,6 +28,7 @@ const face = computed(() => {
   return props.pose === 'sleep' && peek.calling ? 'awake' : props.pose
 })
 const sourceEvent = computed(() => (peek.source ? replay.events[peek.source.seq - 1] ?? null : null))
+const fromCommon = computed(() => route.query.from === 'common' && replay.active && replay.current)
 
 watch(() => [peek.open, peek.view], async ([open]) => {
   if (!open) busy.value = false
@@ -86,5 +89,14 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
       <button type="button" aria-label="다음 근거" title="다음 근거" :disabled="peek.tour.index === peek.tour.entries.length - 1" @click="peek.moveTour(1)"><PeekIcon d="m9 6 6 6-6 6" /></button>
     </template>
     <button type="button" class="peek-outline" @click="peek.backToList()">목록으로</button>
+  </div>
+  <div v-else-if="fromCommon" class="peek-strip" role="status">
+    <span class="peek-strip-text">
+      <b>{{ describe(replay.current) }}</b>
+      <small>{{ timeOf(replay.current.at) }}</small>
+    </span>
+    <RouterLink class="peek-back-link" :to="{ name: 'workspace-chat', params: { id: route.params.id }, query: { view: 'chat' } }">
+      공용 채팅으로
+    </RouterLink>
   </div>
 </template>

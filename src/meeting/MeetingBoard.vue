@@ -69,7 +69,7 @@ watch(() => route.query.seq, value => {
 // 근거 링크로 들어왔다가 현재로 돌아오면 새로고침 때 다시 열리지 않게 ?seq를 지운다.
 watch(() => replay.active, on => {
   if (on || route.query.seq == null) return
-  const { seq, ...query } = route.query
+  const { seq, from, ...query } = route.query
   void router.replace({ query })
 })
 
