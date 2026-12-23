@@ -23,7 +23,7 @@
 .meeting-row-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 700; }
 .meeting-row-meta { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; color: var(--muted); font-size: .8333em; white-space: nowrap; }
 .meeting-row-meta span { max-width: 100px; overflow: hidden; text-overflow: ellipsis; }
-.meeting-row-meta span::after { content: ' ·'; }
+.meeting-row-meta span + time::before { content: '· '; }
 /* 못 본 변경: prototype-site의 .missed.small과 같다. 제목과 만든 사람 사이, 오른쪽에 둔다. */
 .chat-app .meeting-unread { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 4px 10px; border: 1px solid #a9d6f7; border-radius: 10px; background: #eef7ff; color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.5; white-space: nowrap; transition: background .13s, transform .13s; }
 .chat-app .meeting-unread:hover { border-color: var(--ink); background: #fff0ae; transform: translateY(-1px); }

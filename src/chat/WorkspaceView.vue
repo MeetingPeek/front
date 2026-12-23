@@ -13,6 +13,9 @@ import { messageFor } from '../friend/messages.js'
 import ChatIcon from './ChatIcon.vue'
 import ChatPanel from './ChatPanel.vue'
 import AppShell from '../app/AppShell.vue'
+import { nicknameInitials } from '../app/nickname.js'
+import SlideName from '../app/SlideName.vue'
+import { shortName } from '../app/slideName.js'
 import MeetingList from '../meeting/MeetingList.vue'
 import MeetingBoard from '../meeting/MeetingBoard.vue'
 import AgentDialog from '../agent/AgentDialog.vue'
@@ -184,7 +187,7 @@ async function befriend(member) {
   requestingId.value = member.userId
   try {
     await friend.sendTo(member.userId)
-    notification.showToast(`${member.nickname}님에게 친구 요청을 보냈어요`)
+    notification.showToast(`${shortName(member.nickname)}님에게 친구 요청을 보냈어요`)
   } catch (error) {
     if (error.status === 401) return expire()
     notification.showToast(messageFor(error))
@@ -409,13 +412,13 @@ async function copyInvite() {
               <template v-if="group[0] === '접속 중' || group[1].length">
                 <h2 :class="{ offline: group[0] === '오프라인' }">{{ group[0] }} <span>{{ group[1].length }}</span></h2>
                 <ul>
-                  <li v-for="member in group[1]" :key="member.userId" :class="{ away: !presenceOf(member.userId).online }">
+                  <li v-for="member in group[1]" :key="member.userId" data-slide-host :class="{ away: !presenceOf(member.userId).online }">
                     <span class="chat-avatar" :class="[{ 'avatar-you': member.userId === auth.user.userId }, presenceOf(member.userId).online ? 'on' : 'off']" aria-hidden="true">
-                      {{ member.nickname.slice(-2) }}
+                      {{ nicknameInitials(member.nickname) }}
                     </span>
                     <span class="member-main">
                       <span class="member-name">
-                        <b>{{ member.nickname }}</b>
+                        <SlideName tag="b">{{ member.nickname }}</SlideName>
                         <span v-if="member.owner" class="crown" title="방장" aria-label="방장">
                           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" /></svg>
                         </span>
@@ -465,9 +468,9 @@ async function copyInvite() {
               아직 친구가 없어요. <RouterLink :to="{ name: 'friends' }">친구 화면</RouterLink>에서 먼저 친구를 추가해 보세요.
             </p>
             <ul v-else>
-              <li v-for="item in inviteFriends" :key="item.userId">
-                <span class="chat-avatar" aria-hidden="true">{{ item.nickname.slice(-2) }}</span>
-                <span class="dialog-person-name"><b>{{ item.nickname }}</b><small>@{{ item.loginId }}</small></span>
+              <li v-for="item in inviteFriends" :key="item.userId" data-slide-host>
+                <span class="chat-avatar" aria-hidden="true">{{ nicknameInitials(item.nickname) }}</span>
+                <span class="dialog-person-name"><SlideName tag="b">{{ item.nickname }}</SlideName><small>@{{ item.loginId }}</small></span>
                 <button type="button" :class="item.state === 'available' ? 'chat-outline' : 'chat-quiet invite-friend-state'"
                   :disabled="item.state !== 'available' || invitingId !== null"
                   :aria-label="`${item.nickname} ${inviteButtonText(item)}`" @click="inviteFriend(item)">
@@ -501,9 +504,9 @@ async function copyInvite() {
             <section v-if="isOwner && successors.length" class="dialog-people successor-list" aria-labelledby="successor-title">
               <h3 id="successor-title">방장을 위임할 팀원</h3>
               <ul>
-                <li v-for="member in successors" :key="member.userId">
-                  <span class="chat-avatar" aria-hidden="true">{{ member.nickname.slice(-2) }}</span>
-                  <span class="dialog-person-name"><b>{{ member.nickname }}</b></span>
+                <li v-for="member in successors" :key="member.userId" data-slide-host>
+                  <span class="chat-avatar" aria-hidden="true">{{ nicknameInitials(member.nickname) }}</span>
+                  <span class="dialog-person-name"><SlideName tag="b">{{ member.nickname }}</SlideName></span>
                   <button type="button" :class="successorId === member.userId ? 'chat-primary' : 'chat-outline'"
                     :disabled="busy || !!memberError" :aria-pressed="successorId === member.userId"
                     :aria-label="`${member.nickname} 선택`" @click="successorId = member.userId">

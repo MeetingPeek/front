@@ -1,10 +1,11 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { useAuthStore } from '../auth/store.js'
+import { displayNickname } from '../app/nickname.js'
 import { listDirectChats, openDirectChat, readDirectChat } from './api.js'
 
 export const directChatLocation = id => ({ name: 'direct-chat', params: { id } })
-export const directChatName = chat => chat.nickname ?? '탈퇴한 사용자'
+export const directChatName = chat => (chat.nickname == null ? '탈퇴한 사용자' : displayNickname(chat.nickname, chat.loginId))
 
 // 사이드바 순서 (back docs/direct-chat.md): 마지막 메시지가 최근인 방이 위, 메시지가 없는 방은 맨 뒤에 방 번호 내림차순
 export function sortChats(chats) {

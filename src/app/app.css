@@ -37,6 +37,8 @@
 .app .friendLink.current{background:var(--hover)}
 .app .badge{position:absolute;top:2px;left:22px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--badge);color:white;font-size:11px;font-weight:800;
   line-height:17px;text-align:center;border:1.5px solid white}
+.app>header .profile{min-width:0}
+.app>header .profile-name{max-width:160px}
 .app>header :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 
 /* 본문: 왼쪽 워크스페이스 줄과 가운데 내용 */
@@ -57,8 +59,7 @@
 .app .request{padding:var(--s3) var(--s2);background:rgb(255 223 117/.14)}
 .app .request .grow{line-height:1.4;display:block}.app .request .grow small{display:block;color:var(--muted)}
 .app .friend-row{justify-content:flex-start;padding:var(--s3) var(--s2);font-weight:600}
-.app .friend-row .grow{overflow-wrap:anywhere}
-.app .friend-row .state{margin-inline-start:4px}
+.app .friend-row .grow{display:flex;align-items:baseline;gap:8px}
 /* 접속 상태: 접속 중은 채운 초록 점, 오프라인은 속이 빈 회색 점과 흐린 아바타. 색을 못 가려도 모양으로 구분됩니다. */
 .app .friend-row{position:relative}
 .app .friend-avatar{position:relative;display:inline-flex;flex:none}
@@ -123,6 +124,7 @@
 .app-dialog .find-result:not(:empty){margin-top:var(--s3)}.app-dialog .find-result p{margin:0;color:var(--danger-ink);font-size:13px;font-weight:600}
 .app-dialog form:has([aria-invalid=true]){border-color:var(--danger);background:var(--danger-bg)}
 .app-dialog form:has([aria-invalid=true]) input{background:transparent}
+.app-dialog .row h3{min-width:0}.app-dialog .row :is(h3 small,h3+button){flex:none}
 .app-dialog .profile-actions{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2);margin-bottom:var(--s2)}
 .app-dialog .profile-actions .outline{margin:0;white-space:nowrap}
 .app-dialog .withdraw-link{display:block;margin:0 auto;padding:var(--s1) var(--s2);font-size:13px;color:var(--muted);text-decoration:underline}
@@ -133,6 +135,8 @@
 .app-dialog .withdraw .outline{margin:0}
 
 @media (prefers-reduced-motion:reduce){
+  /* 헤더는 높이가 정해져 있어 이름을 여러 줄로 펴지 않습니다. 전체 이름은 프로필 창에서 보입니다. */
+  .app>header .profile-name.sliding{white-space:nowrap;text-overflow:ellipsis}
   .app .scene *,.app .friend-empty svg *{transition:none!important;animation:none!important}
 }
 @media(max-width:760px){
@@ -143,4 +147,6 @@
   .app .friend-row .grow{padding-inline:var(--s2)}
   .app .friend-row small.state{display:none}
   .app .split{display:block;overflow:auto}.app .content{padding-right:0}.app .item{gap:0}.app .item small{display:none}
+  /* 왼쪽 줄을 펼쳐 아주 좁으면 이름 자리를 남기고 버튼을 아랫줄로 내립니다. */
+  .app .item{flex-wrap:wrap;justify-content:flex-start}.app .item .grow{min-width:100px}
 }

@@ -7,6 +7,8 @@ import { useFriendStore } from '../friend/store.js'
 import { useInviteStore } from '../chat/invites.js'
 import { directChatName, useDirectChatStore } from '../chat/direct.js'
 import { useRoomStore } from '../chat/rooms.js'
+import { displayNickname } from './nickname.js'
+import { shortName } from './slideName.js'
 
 // 로그인한 동안 열어 두는 개인 알림 연결. 어느 화면에 있든 친구 알림과 워크스페이스 초대 알림을 받습니다.
 // 큐와 이벤트 형식은 back docs/friend.md, docs/chatroom-invites.md 기준입니다.
@@ -51,10 +53,10 @@ export function openNotificationSocket({ token, onConnect, onDisconnect, onFrien
 
 // 친구 알림 문구. 수락 알림에는 이름이 없어서, 다시 불러온 친구 목록에서 상대를 찾습니다.
 export function friendToast(event, friends = []) {
-  if (event.type === 'FRIEND_REQUEST_RECEIVED') return `${event.nickname}님이 친구 요청을 보냈어요`
+  if (event.type === 'FRIEND_REQUEST_RECEIVED') return `${shortName(displayNickname(event.nickname, event.loginId))}님이 친구 요청을 보냈어요`
   if (event.type === 'FRIEND_REQUEST_ACCEPTED') {
     const who = friends.find(f => f.userId === event.receiverUserId)
-    return who ? `${who.nickname}님이 친구 요청을 수락했어요` : '친구 요청이 수락됐어요'
+    return who ? `${shortName(who.nickname)}님이 친구 요청을 수락했어요` : '친구 요청이 수락됐어요'
   }
   if (event.type === 'FRIEND_REQUEST_REJECTED') return '보낸 친구 요청이 거절됐어요'
   return ''
@@ -63,7 +65,7 @@ export function friendToast(event, friends = []) {
 // 초대 알림에는 워크스페이스 이름이 없어서, 다시 불러온 받은 초대 목록에서 찾습니다.
 export function inviteToast(event, received = []) {
   const invite = received.find(i => i.inviteToken === event.inviteToken)
-  return invite ? `${invite.nickname}님이 '${invite.name}' 워크스페이스에 초대했어요` : '워크스페이스 초대를 받았어요'
+  return invite ? `${shortName(invite.nickname)}님이 '${shortName(invite.name)}' 워크스페이스에 초대했어요` : '워크스페이스 초대를 받았어요'
 }
 
 export const useNotificationStore = defineStore('notification', () => {
@@ -121,7 +123,7 @@ export const useNotificationStore = defineStore('notification', () => {
     // 1:1 새 메시지 (back docs/direct-chat.md). 그 방을 보고 있지 않으면 알림을 띄운다.
     if (event.type === 'DIRECT_MESSAGE_RECEIVED') {
       const chat = await direct.receive(event).catch(() => null)
-      if (chat && direct.viewing !== event.chatroomId) showToast(`${directChatName(chat)}: ${event.content}`)
+      if (chat && direct.viewing !== event.chatroomId) showToast(`${shortName(directChatName(chat))}: ${event.content}`)
       return
     }
     if (event.type === 'DIRECT_CHAT_READ') {

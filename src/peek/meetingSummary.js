@@ -1,5 +1,6 @@
 import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
+import { displayNickname } from '../app/nickname.js'
 import { useAuthStore } from '../auth/store.js'
 import { getMeetingSummary } from './api.js'
 import { usePeek } from './store.js'
@@ -60,7 +61,7 @@ export const useMeetingSummary = meetingId => defineStore('peek:summary:' + meet
   return { result, drafts, loading, error, show, run, prepareMinutes }
 })()
 
-export const taskSummary = task => (task.assignee?.name ?? '담당 미정') + ' · ' + task.summary.trim()
+export const taskSummary = task => (task.assignee?.name == null ? '담당 미정' : displayNickname(task.assignee.name)) + ' · ' + task.summary.trim()
 
 export function summaryText(result, minutes) {
   const rows = (title, items, format = item => item.summary.trim()) => {
@@ -76,7 +77,7 @@ export function summaryText(result, minutes) {
   if (minutes && !result.conclusion?.summary && !notes.some(Boolean) && !tasks) return ''
   const sections = minutes ? [
     result.conclusion?.summary,
-    result.participants.length ? '기록에 참여한 사람\n' + result.participants.map(person => person.name).join(', ') : '',
+    result.participants.length ? '기록에 참여한 사람\n' + result.participants.map(person => displayNickname(person.name)).join(', ') : '',
     ...notes,
     tasks,
   ] : notes

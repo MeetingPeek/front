@@ -6,7 +6,10 @@ import { openChatSocket } from './socket.js'
 import ChatIcon from './ChatIcon.vue'
 import PlaneBuddy from './PlaneBuddy.vue'
 import ProofreadControl from '../ai/ProofreadControl.vue'
+import { displayNickname, nicknameInitials } from '../app/nickname.js'
+import SlideName from '../app/SlideName.vue'
 import AgentAvatar from '../agent/AgentAvatar.vue'
+import AgentName from '../agent/AgentName.vue'
 import { agentName, isMyMessage } from '../agent/agents.js'
 import PeekAvatar from './PeekAvatar.vue'
 import PeekReplyCards from './PeekReplyCards.vue'
@@ -137,7 +140,7 @@ function resizeByKey(e) {
 }
 
 function sender(id) {
-  if (id === props.user.userId) return props.user.nickname
+  if (id === props.user.userId) return displayNickname(props.user.nickname, props.user.loginId)
   if (id == null) return '탈퇴한 사용자'
   return memberNames.value.get(id) ?? '이전 멤버'
 }
@@ -393,8 +396,8 @@ onBeforeUnmount(() => {
   <section ref="panel" class="conversation-panel"
     :class="{ ready: draft.trim(), 'chat-floating': floating, 'chat-clear': floating && clear }"
     :style="floating ? { '--float-h': floatHeight + 'px' } : null" :aria-label="title">
-    <header class="conversation-heading">
-      <h2><ChatIcon name="chat" />{{ title }}</h2>
+    <header class="conversation-heading" data-slide-host>
+      <h2><ChatIcon name="chat" /><SlideName>{{ title }}</SlideName></h2>
       <span v-if="!connected" class="connection-status" role="status">연결 중…</span>
       <!-- 투명 모드: 도구 막대 버튼처럼 켜지면 노랗게 채워진다. 아이콘은 반쯤 비친 말풍선. -->
       <button v-if="floating" type="button" class="clear-toggle" :aria-pressed="clear" aria-label="투명 모드"
@@ -433,11 +436,12 @@ onBeforeUnmount(() => {
           <PeekAvatar v-if="isPeek(message)" />
           <AgentAvatar v-else-if="agentOf(message)" :service="agentOf(message).serviceName" />
           <span v-else-if="!isMine(message)" class="chat-avatar" aria-hidden="true">
-            {{ speaker(message).slice(-2) }}
+            {{ nicknameInitials(speaker(message)) }}
           </span>
           <div class="message-content">
-            <div class="message-byline">
-              <b>{{ speaker(message) }}</b>
+            <div class="message-byline" data-slide-host>
+              <AgentName v-if="!isPeek(message) && agentOf(message)" :agent="agentOf(message)" />
+              <SlideName v-else tag="b">{{ speaker(message) }}</SlideName>
               <time :datetime="message.at">{{ timeFormat.format(new Date(message.at)) }}</time>
               <small v-if="agentOf(message)" class="message-agent">AI 에이전트</small>
             </div>

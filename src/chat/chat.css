@@ -44,7 +44,7 @@
   padding-inline: clamp(0px, 3vw, 40px);
 }
 .direct-chat .conversation-panel { margin-right: 0; padding-top: 0; }
-.direct-chat .conversation-heading h2 { font-size: 16px; overflow-wrap: anywhere; }
+.direct-chat .conversation-heading h2 { font-size: 16px; }
 .direct-chat .conversation-panel .conversation-composer { align-items: end; }
 
 .workspace-chat {
@@ -125,7 +125,6 @@
 .workspace-members h2 span { margin-left: 6px; color: var(--ink); }
 .workspace-members ul { list-style: none; padding: 12px 0 0; }
 .workspace-members li { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 14px; }
-.workspace-members li b { overflow-wrap: anywhere; }
 .workspace-members li small { margin-left: auto; color: var(--muted); }
 /* 프로토타입 memberList(): 접속 표시, 있는 회의, 친구 요청 */
 .workspace-members h2.offline { margin-top: 20px; }
@@ -135,7 +134,6 @@
 .workspace-members .chat-avatar.off { opacity: .45; }
 .workspace-members .away .member-name b { color: var(--muted); }
 .member-main { flex: 1; min-width: 0; }
-.member-name b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .member-where { display: block; max-width: 100%; padding: 2px 0; border: 0; background: none; color: #1f9a5a; font: inherit; font-size: 12px;
   text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .member-where:hover { text-decoration: underline; }
@@ -178,19 +176,19 @@
   padding: 0 20px;
   border-bottom: 1px solid var(--line);
 }
-.conversation-heading h2 { display: flex; align-items: center; gap: 10px; }
-.connection-status { color: var(--muted); font-size: 12px; }
-.conversation-log { flex: 1; min-height: 0; overflow: auto; padding: 12px 20px; overflow-anchor: none; }
+.conversation-heading h2 { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.connection-status { flex: none; color: var(--muted); font-size: 12px; }
+.conversation-log { flex: 1; min-height: 0; overflow: auto; padding: 12px 20px; overflow-anchor: none; container: chat-log / inline-size; }
 .conversation-date { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; margin: 4px 0 20px; }
 .conversation-date::before, .conversation-date::after { content: ""; height: 1px; background: var(--line); flex: 1; }
 
 .conversation-message { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 16px; font-size: 14px; }
 .conversation-message.message-mine { justify-content: flex-end; }
-.message-content { display: flex; flex-direction: column; align-items: flex-start; max-width: min(80%, 540px); }
+.message-content { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: min(80%, 540px); }
 .message-mine .message-content { align-items: flex-end; }
 .message-byline { display: flex; align-items: baseline; gap: 6px; max-width: 100%; }
-.message-byline b { overflow-wrap: anywhere; }
-.message-byline time { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.message-byline > b { min-width: 0; max-width: 240px; }
+.message-byline time { flex: none; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .conversation-message .message-bubble {
   margin-top: 4px;
   background: #f2f4f7;
@@ -347,7 +345,7 @@
 .dialog-people ul { padding: 0; list-style: none; max-height: 240px; overflow: auto; }
 .dialog-people li { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
 .dialog-person-name { flex: 1; min-width: 0; display: grid; font-size: 14px; }
-.dialog-person-name :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dialog-person-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .invite-friends { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .successor-list { margin-top: 12px; }
 .dialog-person-name small, .invite-friends-note, .invite-link-note { color: var(--muted); font-size: 13px; }

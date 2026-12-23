@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import * as api from './api.js'
+import { displayNickname } from '../app/nickname.js'
 
 // accessToken은 탭을 닫으면 사라지도록 sessionStorage에 둡니다. '로그인 유지'를 고르면 localStorage에 둡니다.
 // 어느 쪽이든 토큰은 기본 12시간이고 자동 재발급은 없습니다.
@@ -29,6 +30,8 @@ export const useAuthStore = defineStore('auth', {
   }),
   getters: {
     isLoggedIn: s => !!s.token && !!s.user,
+    // 화면에 보여 줄 내 이름. 원래 닉네임(user.nickname)은 닉네임 변경 창에서만 씁니다.
+    displayName: s => displayNickname(s.user?.nickname, s.user?.loginId),
   },
   actions: {
     setToken(token, keep = false) {

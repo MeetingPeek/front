@@ -1,7 +1,8 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { useDirectChatStore, directChatLocation, directChatName } from '../chat/direct.js'
-import { nameSlide } from './railName.js'
+import { nicknameInitials } from './nickname.js'
+import SlideName from './SlideName.vue'
 import { hasUnreadActivity } from '../chat/rooms.js'
 import './chat-rail.css'
 
@@ -27,21 +28,6 @@ function toggle() {
   try { localStorage.setItem(EXPANDED_KEY, expanded.value ? '1' : '0') } catch { /* 저장 못 해도 동작은 같다 */ }
 }
 
-// 올린 줄의 이름이 칸보다 길 때만 옆으로 움직인다.
-function startSlide(event) {
-  const name = event.currentTarget.querySelector('.rail-name')
-  // 글자 폭은 안쪽 span으로 잰다. scrollWidth는 움직이는 중에 다시 재면 줄어든다.
-  const slide = name && nameSlide(name.firstElementChild.offsetWidth, name.clientWidth)
-  if (!slide) return
-  name.style.setProperty('--slide', `${-slide.distance}px`)
-  name.style.setProperty('--slide-time', `${slide.seconds}s`)
-  name.classList.add('sliding')
-}
-function stopSlide(event) {
-  event.currentTarget.querySelector('.rail-name')?.classList.remove('sliding')
-}
-const slideOn = { mouseenter: startSlide, mouseleave: stopSlide, focus: startSlide, blur: stopSlide }
-
 onMounted(() => {
   if (!direct.loaded) direct.load().catch(() => {})
 })
@@ -55,24 +41,24 @@ onMounted(() => {
           :to="{ name: 'workspace-chat', params: { id: room.chatroomId } }"
           class="rail-item" :class="{ selected: selectedRoomId === room.chatroomId }"
           :aria-label="hasUnreadActivity(room) ? room.name + ', 새 활동' : room.name"
-          :title="expanded ? undefined : room.name" v-on="slideOn" @click="emit('workspace-open', room.chatroomId)">
+          :title="expanded ? undefined : room.name" data-slide-host @click="emit('workspace-open', room.chatroomId)">
           <span class="workspace-tile" :class="palettes[index % palettes.length]">
             {{ initials(room.name) }}
             <span v-if="hasUnreadActivity(room)" class="rail-activity-dot" aria-hidden="true"></span>
           </span>
-          <span v-if="expanded" class="rail-name"><span>{{ room.name }}</span></span>
+          <SlideName v-if="expanded" class="rail-name">{{ room.name }}</SlideName>
         </RouterLink>
         <slot name="workspaceAction" :expanded="expanded" />
       </div>
       <div v-if="direct.conversations.length" class="rail-group direct-rail" role="group" aria-label="1:1 채팅">
         <RouterLink v-for="chat in direct.conversations" :key="chat.chatroomId" :to="directChatLocation(chat.chatroomId)"
           class="rail-item" active-class="" exact-active-class="selected"
-          :aria-label="directLabel(chat)" :title="expanded ? undefined : directLabel(chat)" v-on="slideOn">
+          :aria-label="directLabel(chat)" :title="expanded ? undefined : directLabel(chat)" data-slide-host>
           <span class="workspace-tile direct-tile">
-            {{ directChatName(chat).slice(-2) }}
+            {{ nicknameInitials(directChatName(chat)) }}
             <span v-if="chat.unreadCount" class="rail-badge" aria-hidden="true">{{ chat.unreadCount > 99 ? '99+' : chat.unreadCount }}</span>
           </span>
-          <span v-if="expanded" class="rail-name"><span>{{ directChatName(chat) }}</span></span>
+          <SlideName v-if="expanded" class="rail-name">{{ directChatName(chat) }}</SlideName>
         </RouterLink>
       </div>
     </div>

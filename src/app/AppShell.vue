@@ -12,6 +12,7 @@ import { useNotificationStore } from './notifications.js'
 import UserAvatar from './UserAvatar.vue'
 import ProfileEdit from './ProfileEdit.vue'
 import ChatRail from './ChatRail.vue'
+import SlideName from './SlideName.vue'
 import ChatIcon from '../chat/ChatIcon.vue'
 import ProofreadControl from '../ai/ProofreadControl.vue'
 import logo from '../logo.png'
@@ -181,17 +182,17 @@ const friendLabel = () => (notification.badgeCount ? `친구, 받은 요청 ${no
         </svg>
         친구<span v-if="notification.badgeCount" class="badge">{{ notification.badgeCount }}</span>
       </RouterLink>
-      <button type="button" class="profile" aria-label="내 프로필" title="내 프로필" @click="profile.showModal()">
-        <UserAvatar :name="auth.user.nickname" me />{{ auth.user.nickname }}
+      <button type="button" class="profile" aria-label="내 프로필" title="내 프로필" data-slide-host @click="profile.showModal()">
+        <UserAvatar :name="auth.displayName" me /><SlideName class="profile-name">{{ auth.displayName }}</SlideName>
       </button>
     </header>
     <main>
       <ChatRail :rooms="roomStore.rooms" :selected-room-id="selectedRoomId" @workspace-open="seeWorkspaceActivity">
         <template #workspaceAction="{ expanded }">
-          <button type="button" class="rail-item rail-action" aria-label="워크스페이스 만들기"
+          <button type="button" class="rail-item rail-action" data-slide-host aria-label="워크스페이스 만들기"
             :title="expanded ? undefined : '워크스페이스 만들기'" @click="openCreateWorkspace">
             <span class="workspace-tile tile-add"><ChatIcon name="plus" /></span>
-            <span v-if="expanded" class="rail-name">워크스페이스 만들기</span>
+            <SlideName v-if="expanded" class="rail-name">워크스페이스 만들기</SlideName>
           </button>
         </template>
       </ChatRail>
@@ -200,8 +201,8 @@ const friendLabel = () => (notification.badgeCount ? `친구, 받은 요청 ${no
 
     <dialog ref="profile" class="app-dialog" aria-labelledby="profile-title" @close="resetProfile"
       @cancel="editing && auth.busy && $event.preventDefault()">
-      <div class="row">
-        <h3 id="profile-title">{{ auth.user.nickname }} <small>@{{ auth.user.loginId }}</small></h3>
+      <div class="row" data-slide-host>
+        <h3 id="profile-title"><SlideName>{{ auth.displayName }}</SlideName> <small>@{{ auth.user.loginId }}</small></h3>
         <button type="button" aria-label="닫기" title="닫기" :disabled="!!editing && auth.busy" @click="profile.close()">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg>
         </button>

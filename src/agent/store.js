@@ -4,7 +4,7 @@ import { defineStore } from 'pinia'
 import { useAuthStore } from '../auth/store.js'
 import { useNotificationStore } from '../app/notifications.js'
 import * as api from './api.js'
-import { agentName, josa } from './agents.js'
+import { josa, shortAgentName } from './agents.js'
 
 const isPending = agent => agent.status === 'PENDING'
 const isJoined = agent => !isPending(agent) && !!agent.joinedAt && !['LEFT', 'REMOVED', 'EXPIRED'].includes(agent.status)
@@ -28,7 +28,7 @@ export const useMeetingAgents = meetingId => defineStore('agents:meeting:' + mee
   const waiting = inviteId => items.value.some(a => a.inviteId === inviteId && isPending(a))
   const invited = service => visible.value.some(a => mine(a) && a.serviceName === service)
 
-  const announce = agent => notification.showToast(`${josa(agentName(agent), '이', '가')} 들어왔어요`)
+  const announce = agent => notification.showToast(`${josa(shortAgentName(agent), '이', '가')} 들어왔어요`)
 
   async function load() {
     const id = ++request
