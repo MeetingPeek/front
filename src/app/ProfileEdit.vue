@@ -3,6 +3,7 @@
 import { nextTick, onMounted } from 'vue'
 import { useAuthStore } from '../auth/store.js'
 import { useAuthForm } from '../auth/form.js'
+import { hasVisibleText } from './nickname.js'
 import { checkPassword, cleanPassword, nicknameProblem, passwordChangeProblem } from '../auth/rules.js'
 import AuthField from '../auth/AuthField.vue'
 
@@ -12,7 +13,8 @@ const auth = useAuthStore()
 const isNickname = props.kind === 'nickname'
 const { values, error, isInvalid, formEl, submit } =
   useAuthForm(isNickname ? ['nickname'] : ['currentPassword', 'newPassword', 'confirmPassword'])
-if (isNickname) values.nickname = auth.user.nickname
+// 보이지 않는 닉네임이면 빈칸에서 시작합니다.
+if (isNickname && hasVisibleText(auth.user.nickname)) values.nickname = auth.user.nickname
 
 const problem = () => {
   if (!isNickname) return passwordChangeProblem(values)

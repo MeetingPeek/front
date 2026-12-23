@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { displayNickname } from '../app/nickname.js'
 import ChatIcon from '../chat/ChatIcon.vue'
 import ProofreadControl from '../ai/ProofreadControl.vue'
 import { createMeeting, deleteMeeting, listMeetings, renameMeeting } from './api.js'
@@ -138,7 +139,7 @@ onBeforeUnmount(() => { active = false })
           <div class="meeting-row-meta">
             <button v-if="meeting.minutes" type="button" class="chat-outline meeting-minutes-button"
               :aria-label="meeting.title + ' 회의록 보기'" @click="openMinutes(meeting)">회의록</button>
-            <span v-if="meeting.creatorNickname">{{ meeting.creatorNickname }}</span>
+            <span v-if="meeting.creatorNickname != null">{{ displayNickname(meeting.creatorNickname) }}</span>
             <time :datetime="meeting.updatedAt">{{ updatedFormat.format(new Date(meeting.updatedAt)) }}</time>
           </div>
         </div>

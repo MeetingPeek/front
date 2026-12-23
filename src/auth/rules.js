@@ -1,5 +1,7 @@
 // 아이디와 비밀번호 입력 규칙. 새 규칙은 가입과 비밀번호 변경에만 적용하고, 로그인은 예전 규칙으로 만든 계정도 들어올 수 있게 둡니다.
 // 화면 검증은 안내용이라 우회할 수 있습니다. 같은 규칙을 back 가입 API에서도 검사해야 합니다.
+import { hasVisibleText } from '../app/nickname.js'
+
 const HANGUL = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]/
 const NOT_ASCII = /[^\x21-\x7e]/g // 영문, 숫자, 특수문자를 뺀 나머지(공백 포함)
 
@@ -32,6 +34,8 @@ function passwordProblem(password, field) {
 
 export function nicknameProblem(nickname) {
   if (!nickname.trim()) return ['닉네임을 입력해 주세요.', ['nickname']]
+  if (/\p{Cc}/u.test(nickname)) return ['닉네임에는 줄바꿈이나 탭 같은 문자를 쓸 수 없어요.', ['nickname']]
+  if (!hasVisibleText(nickname)) return ['보이지 않는 문자만으로는 닉네임을 만들 수 없어요.', ['nickname']]
   if (nickname.trim().length > 100) return ['닉네임은 100자까지 쓸 수 있어요.', ['nickname']]
 }
 

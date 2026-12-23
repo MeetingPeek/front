@@ -70,16 +70,8 @@
 .workspace-rail.expanded .rail-item { width: 100%; padding: 5px 8px 5px 7px; }
 .workspace-rail.expanded .rail-item:is(:hover, .selected) { background: var(--hover); }
 .expanded .rail-item:focus-visible { outline-offset: -2px; }
-.rail-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; font-weight: 600; }
+.rail-name { flex: 1; font-size: 14px; font-weight: 600; }
 .rail-action .rail-name { color: var(--muted); }
-
-/* 칸보다 긴 이름: 올리면 거의 바로 움직여 끝까지 갔다가 돌아온다 */
-.rail-name.sliding { text-overflow: clip; }
-.rail-name.sliding > span { display: inline-block; vertical-align: top; animation: rail-name-slide var(--slide-time) .1s linear infinite alternate; }
-@keyframes rail-name-slide {
-  0%, 3% { transform: none; }
-  88%, 100% { transform: translateX(var(--slide)); }
-}
 
 /* 아래쪽 펼치기 버튼: 캔버스의 단축키 도움말 버튼처럼 작고 흐리게, 왼쪽 줄에 올렸을 때만 보인다.
    넓어지는 쪽인 오른쪽 가장자리에 붙인다 */
@@ -113,7 +105,4 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .workspace-rail, .rail-toggle { transition: none; }
-  /* 움직이는 대신 줄을 바꿔 다 보여 준다 */
-  .rail-name.sliding { white-space: normal; overflow-wrap: anywhere; }
-  .rail-name.sliding > span { display: inline; animation: none; }
 }

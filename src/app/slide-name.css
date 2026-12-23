@@ -1,0 +1,19 @@
+/* 긴 이름 한 줄 (SlideName.vue). 폭은 쓰는 쪽에서 정한다. */
+.slide-name { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* 칸보다 긴 이름: 올리면 거의 바로 움직여 끝까지 갔다가 돌아온다 */
+.slide-name.sliding { text-overflow: clip; }
+.slide-name.sliding > span { display: inline-block; vertical-align: top; animation: name-slide var(--slide-time) .1s linear infinite alternate; }
+@keyframes name-slide {
+  0%, 3% { transform: none; }
+  88%, 100% { transform: translateX(var(--slide)); }
+}
+
+/* 문장 속 이름: 움직이지 않고 말줄임만 한다. 전체 이름은 title로 붙인다. */
+.short-name { display: inline-block; max-width: min(12em, 100%); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; vertical-align: bottom; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* 움직이는 대신 줄을 바꿔 다 보여 준다 */
+  .slide-name.sliding { white-space: normal; overflow-wrap: anywhere; }
+  .slide-name.sliding > span { display: inline; animation: none; }
+}

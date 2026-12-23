@@ -4,8 +4,11 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '../auth/store.js'
+import { displayNickname, nicknameInitials } from '../app/nickname.js'
+import SlideName from '../app/SlideName.vue'
 import ChatIcon from '../chat/ChatIcon.vue'
 import AgentAvatar from './AgentAvatar.vue'
+import AgentName from './AgentName.vue'
 import AgentScene from './AgentScene.vue'
 import { AGENT_MESSAGE_LIMIT, agentName } from './agents.js'
 import { loggedInElsewhere } from './loginCheck.js'
@@ -24,7 +27,7 @@ const { state, info, messages, boardTexts, connected, sending, sendError } = ses
 const draft = ref('')
 const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const agentOf = message => message.payload.agent
-const speaker = message => (agentOf(message) ? agentName(agentOf(message)) : message.nickname ?? '참여자')
+const speaker = message => (agentOf(message) ? agentName(agentOf(message)) : message.nickname == null ? '참여자' : displayNickname(message.nickname))
 
 const nearBottom = () => document.documentElement.scrollHeight - window.scrollY - window.innerHeight < 120
 watch(messages, async (now, before) => {
@@ -64,10 +67,11 @@ onBeforeUnmount(session.close)
     <ol v-if="messages.length">
       <li v-for="message in messages" :key="message.seq" class="conversation-message">
         <AgentAvatar v-if="agentOf(message)" :service="agentOf(message).serviceName" />
-        <span v-else class="chat-avatar" aria-hidden="true">{{ speaker(message).slice(-2) }}</span>
+        <span v-else class="chat-avatar" aria-hidden="true">{{ nicknameInitials(speaker(message)) }}</span>
         <div class="message-content">
-          <div class="message-byline">
-            <b>{{ speaker(message) }}</b>
+          <div class="message-byline" data-slide-host>
+            <AgentName v-if="agentOf(message)" :agent="agentOf(message)" />
+            <SlideName v-else tag="b">{{ speaker(message) }}</SlideName>
             <time :datetime="message.at">{{ timeFormat.format(new Date(message.at)) }}</time>
             <small v-if="agentOf(message)" class="message-agent">AI 에이전트</small>
           </div>

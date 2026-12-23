@@ -11,7 +11,8 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { useAuthStore } from '../auth/store.js'
 import { getAllEvents } from '../canvas/api.js'
-import { agentName } from '../agent/agents.js'
+import { shortName } from '../app/slideName.js'
+import { shortAgentName } from '../agent/agents.js'
 import { boardAt, checkEvents } from './events.js'
 
 // 오류를 화면 문구로 바꾼다. 401은 로그인 화면으로 보내야 해서 따로 표시한다.
@@ -58,7 +59,7 @@ export function describer(events, nameOf) {
   // 요소 종류는 만든 이벤트에만 있으므로 요소 번호로 찾아 둔다.
   const typeOf = Object.fromEntries(events.filter(e => e.type === 'ELEMENT_CREATE').map(e => [e.el, e.payload?.type]))
   const kind = e => (e.type === 'CHAT' ? '채팅' : `${TYPE_NAME[typeOf[e.el]] ?? '요소'} ${KIND[e.type] ?? ''}`.trim())
-  const who = e => (e.payload?.agent ? agentName(e.payload.agent) : nameOf(e.who))
+  const who = e => (e.payload?.agent ? shortAgentName(e.payload.agent) : shortName(nameOf(e.who)))
   return { kind, describe: e => (e ? `${who(e)} ${kind(e)}` : '시작') }
 }
 

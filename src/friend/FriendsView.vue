@@ -5,6 +5,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../auth/store.js'
 import AppShell from '../app/AppShell.vue'
+import SlideName from '../app/SlideName.vue'
+import { shortName } from '../app/slideName.js'
 import UserAvatar from '../app/UserAvatar.vue'
 import AddFriendDialog from './AddFriendDialog.vue'
 import FriendEmpty from './FriendEmpty.vue'
@@ -136,7 +138,7 @@ async function removeFriend() {
     removeDialog.value?.close()
     const nextFocus = searchInput.value ?? addButton.value
     nextFocus?.focus()
-    showToast(`${target.nickname}님을 친구 목록에서 삭제했어요`)
+    showToast(`${shortName(target.nickname)}님을 친구 목록에서 삭제했어요`)
   } catch (e) {
     if (e.status === 401) {
       removeDialog.value?.close()
@@ -195,7 +197,7 @@ onMounted(load)
               <h3 class="inbox-title">받은 워크스페이스 초대 <small>{{ invites.received.length }}</small></h3>
               <div v-for="i in invites.received" :key="i.inviteToken" class="item request invite">
                 <span class="avatar yellow" aria-hidden="true">{{ i.name.slice(0, 1) }}</span>
-                <span class="grow"><span><b>{{ i.nickname }}</b>님이 <b>{{ i.name }}</b> 워크스페이스에 초대했어요</span><small>{{ expiresLabel(i.expiresAt) }}</small></span>
+                <span class="grow"><span><b class="short-name" :title="i.nickname">{{ i.nickname }}</b>님이 <b class="short-name" :title="i.name">{{ i.name }}</b> 워크스페이스에 초대했어요</span><small>{{ expiresLabel(i.expiresAt) }}</small></span>
                 <button type="button" class="primary small" :disabled="answeringInvite !== null" @click="answerInvite(i, true)">수락</button>
                 <button type="button" class="outline small" :disabled="answeringInvite !== null" @click="answerInvite(i, false)">거절</button>
               </div>
@@ -204,7 +206,7 @@ onMounted(load)
               <h3 class="inbox-title">받은 친구 요청 <small>{{ friend.received.length }}</small></h3>
               <div v-for="r in friend.received" :key="r.requesterUserId" class="item request">
                 <UserAvatar :name="r.nickname" />
-                <span class="grow"><span><b>{{ r.nickname }}</b>님이 친구 요청을 보냈어요</span><small>@{{ r.loginId }}</small></span>
+                <span class="grow"><span><b class="short-name" :title="r.nickname">{{ r.nickname }}</b>님이 친구 요청을 보냈어요</span><small>@{{ r.loginId }}</small></span>
                 <button type="button" class="primary small" :disabled="answering !== null" @click="answer(r, true)">수락</button>
                 <button type="button" class="outline small" :disabled="answering !== null" @click="answer(r, false)">거절</button>
               </div>
@@ -220,11 +222,11 @@ onMounted(load)
                 aria-label="친구 검색"
                 placeholder="친구 이름 검색"
               >
-              <div v-for="f in shown" :key="f.userId" class="item friend-row" :class="stateOf(f)"
+              <div v-for="f in shown" :key="f.userId" class="item friend-row" data-slide-host :class="stateOf(f)"
                 @mouseenter="onRowHover(f.userId)" @mouseleave="hovered = null"
                 @focusin="onRowFocus($event, f.userId)" @focusout="focused = null">
                 <span class="friend-avatar"><UserAvatar :name="f.nickname" /></span>
-                <span class="grow">{{ f.nickname }} <small class="state">@{{ f.loginId }}</small><span class="presence-label">, {{ PRESENCE_LABEL[stateOf(f)] }}</span></span>
+                <span class="grow"><SlideName>{{ f.nickname }}</SlideName> <small class="state">@{{ f.loginId }}</small><span class="presence-label">, {{ PRESENCE_LABEL[stateOf(f)] }}</span></span>
                 <span v-show="tipFor === f.userId" :id="`presence-${f.userId}`" class="presence-tip" role="tooltip">{{ tipText(f) }}</span>
                 <button type="button" class="outline small friend-chat-button" :disabled="openingChat !== null"
                   :aria-label="`${f.nickname}님과 1:1 채팅`" :aria-describedby="`presence-${f.userId}`" @click="startChat(f)">
@@ -251,7 +253,7 @@ onMounted(load)
       @cancel="removing && $event.preventDefault()"
     >
       <h3 id="remove-friend-title">친구를 삭제할까요?</h3>
-      <p v-if="selectedFriend" id="remove-friend-target">{{ selectedFriend.nickname }} (@{{ selectedFriend.loginId }})</p>
+      <p v-if="selectedFriend" id="remove-friend-target"><span class="short-name" :title="selectedFriend.nickname">{{ selectedFriend.nickname }}</span> (@{{ selectedFriend.loginId }})</p>
       <p v-if="removeError" role="alert">{{ removeError }}</p>
       <div class="row">
         <button type="button" class="outline" autofocus :disabled="removing" @click="removeDialog.close()">취소</button>

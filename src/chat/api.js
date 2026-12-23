@@ -1,11 +1,13 @@
 import { request } from '../http.js'
+import { withDisplayNickname } from '../app/nickname.js'
 
 const root = '/api/chatroom'
 const invitePath = token => root + '/invite/' + encodeURIComponent(token)
 
 export const listRooms = token => request(root, { token })
 export const createRoom = (token, name) => request(root, { token, method: 'POST', body: { name } })
-export const listMembers = (token, roomId) => request(root + '/' + roomId + '/member', { token })
+export const listMembers = async (token, roomId) =>
+  (await request(root + '/' + roomId + '/member', { token })).map(withDisplayNickname)
 export const deleteRoom = (token, roomId) => request(root + '/' + roomId, { token, method: 'DELETE' })
 export function leaveRoom(token, roomId, successorId) {
   const query = successorId == null ? '' : '?' + new URLSearchParams({ successorId })
@@ -35,7 +37,7 @@ export const inviteUser = (token, roomId, userId) => request(root + '/' + roomId
 // (Codex에 요청한 계약. back에 아직 없으면 404라서 호출하는 쪽이 조용히 넘깁니다.)
 export const pendingInvites = (token, roomId) => request(root + '/' + roomId + '/invites/pending', { token })
 // 내가 받은 미만료 직접 초대: [{ chatroomId, name, requesterUserId, nickname, inviteToken, expiresAt }] (최신순)
-export const receivedInvites = token => request(root + '/invites/received', { token })
+export const receivedInvites = async token => (await request(root + '/invites/received', { token })).map(withDisplayNickname)
 export const previewInvite = (token, inviteToken) => request(invitePath(inviteToken), { token })
 // 200 { chatroomId, decision, member } 거절하면 member는 null입니다.
 export const respondInvite = (token, inviteToken, accept) => request(invitePath(inviteToken), {

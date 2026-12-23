@@ -11,7 +11,13 @@
 .meeting-members .agent-avatar + .agent-avatar { margin-left: -5px; }
 .meeting-members .agent-avatar + .chat-avatar { margin-left: 14px; }
 @media (max-width: 760px) { .chat-app .meeting-members .agent-avatar { display: none; } }
-.message-byline .message-agent { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.message-byline .message-agent { flex: none; color: var(--muted); font-size: 11px; white-space: nowrap; }
+/* 아주 좁은 채팅에서는 이름이 먼저다. 에이전트인 것은 아바타와 "의 서비스"로 알 수 있다. */
+@container chat-log (max-width: 260px) { .message-byline .message-agent { display: none; } }
+
+/* "주인의 서비스": 주인 닉네임만 줄어든다 */
+.agent-name { display: flex; min-width: 0; }
+.agent-name > span:last-child { flex: none; white-space: pre; }
 
 /* 멤버 초대 창 맨 아래 한 줄 */
 .chat-app .agent-entry { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 16px; padding: 12px 8px 0; border: 0;
@@ -62,7 +68,7 @@ button.agent-row:hover { background: var(--subtle); }
 .chat-app .agent-link { padding: 4px; border: 0; background: none; color: var(--muted); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
 
 /* 회의에서는 알림이 아래 타임라인과 단위 버튼을 가리지 않게 올린다 */
-.app:has(.meeting-board) .toast { bottom: 148px; width: max-content; max-width: calc(100vw - 32px); }
+.app:has(.meeting-board) .toast { bottom: 148px; }
 
 /* 브라우저로 들어온 에이전트의 화면 */
 .agent-page { box-sizing: border-box; width: min(100%, 640px); min-height: 100dvh; margin: auto; padding: 32px 20px; background: white; }

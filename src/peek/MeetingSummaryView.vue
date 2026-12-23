@@ -1,5 +1,6 @@
 <script setup>
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
+import { displayNickname } from '../app/nickname.js'
 import { useMeetingReplay } from '../replay/meetingReplay.js'
 import { summaryText, taskSummary, useMeetingSummary } from './meetingSummary.js'
 import { usePeek } from './store.js'
@@ -152,7 +153,7 @@ async function copy() {
       </div>
       <template v-if="minutes && summary.result.participants.length">
         <h4>기록에 참여한 사람</h4>
-        <p class="peek-guide">{{ summary.result.participants.map(person => person.name).join(', ') }}</p>
+        <p class="peek-guide">{{ summary.result.participants.map(person => displayNickname(person.name)).join(', ') }}</p>
       </template>
       <template v-if="editing">
         <section v-for="group in notes" :key="group.id">

@@ -5,9 +5,10 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useNotificationStore } from '../app/notifications.js'
 import ChatIcon from '../chat/ChatIcon.vue'
 import AgentAvatar from './AgentAvatar.vue'
+import AgentName from './AgentName.vue'
 import AgentScene from './AgentScene.vue'
 import { useMeetingAgents } from './store.js'
-import { agentName, inviteLetter, josa, SERVICES } from './agents.js'
+import { agentName, inviteLetter, josa, SERVICES, shortAgentName } from './agents.js'
 import './agent.css'
 
 const props = defineProps({
@@ -51,7 +52,7 @@ const title = computed(() => ({
   ask: `${service.value.name}에게 부탁할 일`,
   letter: `${current.value?.serviceName}에게 초대장 전하기`,
   wait: `${josa(current.value?.serviceName ?? '에이전트', '을', '를')} 기다리고 있어요`,
-  remove: current.value ? `${josa(agentName(current.value), '을', '를')} 내보낼까요?` : '',
+  remove: current.value ? `${josa(shortAgentName(current.value), '을', '를')} 내보낼까요?` : '',
 })[step.value])
 const canRemove = agent => agent.ownerUserId === props.userId || props.isWorkspaceOwner
 
@@ -133,7 +134,7 @@ const remove = message => run(async () => {
   notification.showToast(message)
 })
 const cancelInvite = () => remove('초대를 취소했어요')
-const removeAgent = () => remove(`${josa(agentName(current.value), '을', '를')} 내보냈어요`)
+const removeAgent = () => remove(`${josa(shortAgentName(current.value), '을', '를')} 내보냈어요`)
 
 async function copy() {
   try {
@@ -180,10 +181,10 @@ watch(() => [current.value, agents.waiting(currentId.value)], ([invite, waiting]
 
     <template v-if="step === 'list'">
       <ul class="agent-list">
-        <li v-for="agent in agents.visible" :key="agent.inviteId" class="agent-row">
+        <li v-for="agent in agents.visible" :key="agent.inviteId" class="agent-row" data-slide-host>
           <AgentAvatar :service="agent.serviceName" />
           <span class="agent-grow">
-            <b>{{ agentName(agent) }}</b>
+            <AgentName :agent="agent" />
             <small>{{ agents.waiting(agent.inviteId) ? '기다리는 중' : agent.readOnly ? '읽기만 하는 중' : '참여 중' }}</small>
           </span>
           <button v-if="agents.waiting(agent.inviteId) && agent.token" type="button" class="chat-outline agent-small"

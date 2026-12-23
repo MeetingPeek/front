@@ -9,6 +9,7 @@ import { parseSeq, useMeetingReplay } from '../replay/meetingReplay.js'
 import { usePeek } from '../peek/store.js'
 import { useMeetingParticipants } from '../canvas/participants.js'
 import AgentAvatar from '../agent/AgentAvatar.vue'
+import { nicknameInitials } from '../app/nickname.js'
 import { agentName, stackAgents } from '../agent/agents.js'
 import { useMeetingAgents } from '../agent/store.js'
 import { getMeeting, saveMeetingMinutes } from './api.js'
@@ -133,7 +134,7 @@ onBeforeUnmount(() => {
         <span v-for="m in faces" :key="m.userId" class="chat-avatar"
           :class="{ 'avatar-you': m.userId === userId, on: isOn(m), off: !isOn(m) }"
           :title="`${m.nickname} · ${isOn(m) ? '접속 중' : '오프라인'}`" aria-hidden="true">
-          {{ m.nickname.slice(-2) }}
+          {{ nicknameInitials(m.nickname) }}
         </span>
         <ChatIcon name="plus" />
       </button>
