@@ -85,6 +85,15 @@ export const useAuthStore = defineStore('auth', {
       await this.run(() => api.withdraw(this.token))
       this.clear()
     },
+    async rename(nickname) {
+      const token = this.token
+      const profile = await this.run(() => api.rename(token, nickname.trim()))
+      // 기다리는 동안 계정이 바뀌었으면 새 계정의 이름을 덮어쓰지 않습니다.
+      if (token === this.token && this.user) this.user.nickname = profile.nickname
+    },
+    async changePassword(form) {
+      await this.run(() => api.changePassword(this.token, form))
+    },
     rememberKeep(keep) {
       sessionStorage.setItem(KEEP_KEY, keep ? '1' : '0')
     },

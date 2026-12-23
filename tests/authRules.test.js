@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { checkLoginId, checkPassword, cleanLoginId, cleanPassword, signupProblem } from '../src/auth/rules.js'
+import { checkLoginId, checkPassword, cleanLoginId, cleanPassword, nicknameProblem, passwordChangeProblem, signupProblem } from '../src/auth/rules.js'
 
 test('가입 입력은 한글과 공백을 빼고 이유를 알려 준다', () => {
   assert.equal(cleanLoginId('ji호ho').value, 'jiho')
@@ -34,4 +34,21 @@ test('가입 길이 제한: 아이디 4~20자, 비밀번호 8~72자, 한글 닉�
   assert.deepEqual(fields({ password: '1234567' }), ['password'])
   assert.deepEqual(fields({ password: 'a'.repeat(73) }), ['password'])
   assert.deepEqual(fields({ nickname: '가'.repeat(101) }), ['nickname'])
+})
+
+test('비밀번호 변경: 현재 비밀번호, 새 비밀번호 8~72자, 확인 일치를 차례로 본다', () => {
+  const form = { currentPassword: '예전 비번', newPassword: 'abcd1234', confirmPassword: 'abcd1234' }
+  const fields = over => passwordChangeProblem({ ...form, ...over })?.[1]
+  assert.equal(passwordChangeProblem(form), undefined, '예전 규칙의 현재 비밀번호도 막지 않는다')
+  assert.deepEqual(fields({ currentPassword: ' ' }), ['currentPassword'])
+  assert.deepEqual(fields({ newPassword: 'abcd123', confirmPassword: 'abcd123' }), ['newPassword'])
+  assert.deepEqual(fields({ newPassword: 'a'.repeat(73), confirmPassword: 'a'.repeat(73) }), ['newPassword'])
+  assert.equal(fields({ newPassword: 'a'.repeat(72), confirmPassword: 'a'.repeat(72) }), undefined)
+  assert.deepEqual(fields({ confirmPassword: 'abcd1235' }), ['confirmPassword'])
+})
+
+test('닉네임은 비울 수 없고 앞뒤 공백을 뺀 100자까지다', () => {
+  assert.deepEqual(nicknameProblem('  ')?.[1], ['nickname'])
+  assert.equal(nicknameProblem(` ${'가'.repeat(100)} `), undefined)
+  assert.deepEqual(nicknameProblem('가'.repeat(101))?.[1], ['nickname'])
 })

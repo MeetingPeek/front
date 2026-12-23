@@ -29,6 +29,16 @@ export function logout(token) {
   return request('/api/user/logout', { method: 'POST', token })
 }
 
+// 닉네임 변경: 바뀐 { userId, loginId, nickname }을 돌려줍니다.
+export function rename(token, nickname) {
+  return request('/api/user/me', { method: 'PATCH', token, body: { nickname } })
+}
+
+// 비밀번호 변경: 성공하면 204. 현재 비밀번호가 다르면 400 INVALID_CURRENT_PASSWORD. 로그인은 유지됩니다.
+export function changePassword(token, { currentPassword, newPassword }) {
+  return request('/api/user/me/password', { method: 'PATCH', token, body: { currentPassword, newPassword } })
+}
+
 // 회원 탈퇴. 성공하면 204. 워크스페이스 방장이면 409 WORKSPACE_OWNER로 거절됩니다.
 export function withdraw(token) {
   return request('/api/user/me', { method: 'DELETE', token })

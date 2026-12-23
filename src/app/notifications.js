@@ -12,7 +12,7 @@ import { directChatName, useDirectChatStore } from '../chat/direct.js'
 export const FRIEND_QUEUE = '/user/queue/friend-events'
 export const ROOM_QUEUE = '/user/queue/chatroom-events'
 
-export function openNotificationSocket({ token, onConnect, onFriendEvent, onRoomEvent }) {
+export function openNotificationSocket({ token, onConnect, onDisconnect, onFriendEvent, onRoomEvent }) {
   const url = new URL(apiUrl('/ws'), location.origin)
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   const client = new Client({
@@ -28,6 +28,7 @@ export function openNotificationSocket({ token, onConnect, onFriendEvent, onRoom
       client.subscribe(ROOM_QUEUE, frame => onRoomEvent(JSON.parse(frame.body)))
       onConnect()
     },
+    onWebSocketClose: onDisconnect,
     // 토큰이 만료되거나 폐기되면 다시 붙어도 소용없어서 연결을 끝냅니다. 다음 REST 요청의 401이 로그인 화면으로 보냅니다.
     onStompError(frame) {
       const details = (frame.headers.message ?? '') + ' ' + frame.body
@@ -93,6 +94,8 @@ export const useNotificationStore = defineStore('notification', () => {
   }
 
   async function onFriendEvent(event) {
+    // 접속 상태는 자주 바뀌므로 목록을 다시 부르지 않고 그 친구만 고칩니다.
+    if (event.type === 'FRIEND_PRESENCE_CHANGED') return friend.presenceChanged(event)
     await friend.load().catch(() => {})
     showToast(friendToast(event, friend.friends))
   }
@@ -162,19 +165,28 @@ export const useNotificationStore = defineStore('notification', () => {
     return watch(() => (auth.isLoggedIn ? auth.token : null), token => {
       close()
       if (!token) return
-      socket = connect({
+      const opened = connect({
         token,
         onConnect() {
           connected.value = true
+          friend.setConnected(true)
           refreshAll()
           for (const topic of topics) {
             topic.stop = null // 끊긴 연결의 구독은 이미 없다
             subscribeTopic(topic)
           }
         },
+        // 끊긴 동안 바뀐 접속 상태는 받을 수 없습니다. 로그아웃 등으로 이미 닫은 연결이면 넘어갑니다.
+        onDisconnect() {
+          if (socket !== opened) return
+          connected.value = false
+          for (const topic of topics) topic.stop = null
+          friend.setConnected(false)
+        },
         onFriendEvent,
         onRoomEvent,
       })
+      socket = opened
     }, { immediate: true })
   }
 
