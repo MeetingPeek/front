@@ -87,7 +87,7 @@ test('API 초대장의 주소에는 토큰이 없고 헤더 안내에만 한 번
 })
 
 test('웹 링크 초대장에는 서버가 준 링크를 적고, 읽기 전용이면 그렇게 부탁한다', () => {
-  const invite = agent(1, '피클', { mode: 'BROWSER', readOnly: true, token: 'mpa_a', webUrl: 'https://peek.test/agent/mpa_a' })
+  const invite = agent(1, '피클', { mode: 'BROWSER', readOnly: true, token: 'mpa_a', webUrl: '/agent/mpa_a' })
   const letter = inviteLetter(invite, { meetingTitle: '', origin: 'https://peek.test' })
   assert.match(letter, /^https:\/\/peek\.test\/agent\/mpa_a$/m)
   assert.match(letter, /읽기만/)
@@ -181,6 +181,33 @@ test('목록을 받는 동안 만든 초대는 옛 응답에 사라지지 않는
   await stale
   await new Promise(resolve => setTimeout(resolve, 10))
   assert.deepEqual(store.visible.map(a => a.inviteId), [1])
+})
+
+test('들어오지 않은 채 기한이 지난 초대는 알림이 없어도 목록에서 사라진다', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.parse('2026-12-23T01:00:00Z') })
+  const { store } = openMeeting([])
+  await store.start()
+  routes['POST /api/meetings/7/agents'] = () => [201, agent(1, '피클', {
+    status: 'PENDING', joinedAt: null, mode: 'BROWSER', claimExpiresAt: '2026-12-23T01:05:00Z', expiresAt: '2026-12-23T03:00:00Z',
+  })]
+  await store.invite({})
+  const before = calls.length
+  t.mock.timers.tick(5 * 60000)
+  assert.equal(calls.length, before)
+  t.mock.timers.tick(1000)
+  await new Promise(resolve => setImmediate(resolve))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(calls.length, before + 1)
+  assert.equal(store.visible.length, 0)
+  store.reset()
+})
+
+test('이미 끝난 초대를 취소하면 오류 없이 목록만 맞춘다', async () => {
+  const { store } = openMeeting([agent(1, '뮤즈', { status: 'PENDING', joinedAt: null })])
+  await store.start()
+  routes['DELETE /api/meetings/7/agents/1'] = () => [409, { code: 'AGENT_INVALID_STATE', message: '처리할 수 없습니다.' }]
+  await store.remove(1)
+  assert.equal(store.visible.length, 0)
 })
 
 test('웹 링크로 바꾸면 새 초대로 바뀌고, 내보내면 사라진다', async () => {

@@ -1,5 +1,5 @@
 // 회의별 AI 에이전트 목록. 회의 화면(MeetingBoard)이 열고 닫으며, 헤더와 에이전트 창이 같이 읽는다.
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { useAuthStore } from '../auth/store.js'
 import { useNotificationStore } from '../app/notifications.js'
@@ -46,6 +46,20 @@ export const useMeetingAgents = meetingId => defineStore('agents:meeting:' + mee
       if (id === request) loading = false
     }
   }
+
+  // 들어오지 않은 채 끝난 초대는 서버가 알리지 않는다(back docs/agent-participation.md). 기한이 지나면 목록을 다시 받는다.
+  let expiryTimer
+  function scheduleExpiry() {
+    clearTimeout(expiryTimer)
+    const deadlines = items.value.filter(isPending)
+      .map(a => Math.min(...[a.claimExpiresAt, a.expiresAt].filter(Boolean).map(at => Date.parse(at))))
+      .filter(Number.isFinite)
+    if (!running || !deadlines.length) return
+    const left = Math.min(...deadlines) - Date.now()
+    // 이 컴퓨터의 시계가 빠르거나 목록을 못 받았으면 10초 뒤에 다시 묻는다.
+    expiryTimer = setTimeout(() => void load().catch(() => {}).finally(scheduleExpiry), left > 0 ? left + 1000 : 10000)
+  }
+  watch(items, scheduleExpiry, { flush: 'sync' })
 
   // 목록을 받는 동안 바뀐 것은 옛 응답에 덮이지 않게 다시 받는다.
   const changed = () => { if (loading) void load().catch(() => {}) }
@@ -95,7 +109,7 @@ export const useMeetingAgents = meetingId => defineStore('agents:meeting:' + mee
     try {
       await api.removeAgent(auth.token, meetingId, inviteId)
     } catch (error) {
-      if (error.status !== 404) throw error // 이미 나간 에이전트면 목록만 맞춘다
+      if (![404, 409].includes(error.status)) throw error // 이미 나갔거나 끝난 초대면 목록만 맞춘다
     }
     drop(inviteId)
   }

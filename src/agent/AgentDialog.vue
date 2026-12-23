@@ -64,6 +64,8 @@ async function go(next) {
 }
 
 function open() {
+  // 알림 없이 끝난 초대가 남아 있지 않게 열 때마다 맞춘다.
+  agents.load().catch(failure => { if (failure.status === 401) emit('expired') })
   dialog.value.showModal()
   void go(agents.visible.length ? 'list' : 'pick')
 }
