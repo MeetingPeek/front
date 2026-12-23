@@ -8,6 +8,7 @@ import { authRoutes, installAuthGuard } from './auth/routes.js'
 import { useAuthStore } from './auth/store.js'
 import { answerLoginCheck } from './agent/loginCheck.js'
 import { useNotificationStore } from './app/notifications.js'
+import { installRouteChunkRecovery } from './app/routeChunkRecovery.js'
 
 const workspaceView = () => import('./chat/WorkspaceView.vue')
 
@@ -33,6 +34,7 @@ const router = createRouter({
 
 // 가드가 스토어를 쓰므로 pinia를 먼저 붙입니다.
 const app = createApp(RouterView).use(createPinia())
+installRouteChunkRecovery(router)
 installAuthGuard(router)
 // 로그인한 동안 친구·초대 실시간 알림을 받습니다. 어느 화면에 있든 배지가 바로 바뀝니다.
 useNotificationStore().start()
