@@ -27,3 +27,7 @@ export const planBoard = (token, meetingId, { instruction = '', currentDrafts = 
   request(path(meetingId, 'board-plan'), {
     method: 'POST', token, body: { instruction, currentDrafts, currentArrows, hasRecentCommit }, signal,
   })
+
+// 규칙으로 고르기 애매한 입력을 어느 기능으로 보낼지 묻는다(ai docs/peek-route.md). 응답: { target }
+export const routePeekInput = (token, meetingId, { text, hasDrafts = false, hasRecentCommit = false, view = 'home', signal }) =>
+  request(path(meetingId, 'peek-route'), { method: 'POST', token, body: { text, hasDrafts, hasRecentCommit, view }, signal })
