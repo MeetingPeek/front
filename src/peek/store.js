@@ -32,7 +32,7 @@ export const usePeek = meetingId => defineStore('peek:' + meetingId, () => {
   const replay = useMeetingReplay(meetingId)
   const open = ref(false)
   const view = ref('home')
-  const tour = ref(null) // { entries: [{ text, seq }], index }
+  const tour = ref(null) // { entries: [{ text, seq, selectEl? }], index }
   const called = ref(false) // 패널을 한 번 열면 "못 본 변경" 말풍선은 더 부르지 않는다
   const base = ref(null) // 불러오기 전이거나 실패하면 null
   const entry = ref(null) // 들어왔을 때의 마지막 순번. 그 뒤의 변경은 보고 있었으므로 못 본 것이 아니다
@@ -120,15 +120,19 @@ export const usePeek = meetingId => defineStore('peek:' + meetingId, () => {
     else show(view.value)
   }
 
-  function startTour(entries, index = 0) {
-    if (!entries[index]) return
+  // selectEl이 있으면 그 시점 보드를 연 뒤 그 요소를 골라 보여 준다. 그사이 다른 근거로 넘어갔으면 고르지 않는다.
+  async function startTour(entries, index = 0) {
+    const entry = entries[index]
+    if (!entry) return
     open.value = false
     tour.value = { entries, index }
-    void replay.open(entries[index].seq)
+    const started = tour.value
+    await replay.open(entry.seq)
+    if (entry.selectEl != null && tour.value === started) replay.select([String(entry.selectEl)])
   }
 
   function moveTour(step) {
-    if (tour.value) startTour(tour.value.entries, tour.value.index + step)
+    if (tour.value) void startTour(tour.value.entries, tour.value.index + step)
   }
 
   function backToList() {

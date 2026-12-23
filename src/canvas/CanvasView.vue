@@ -20,6 +20,7 @@ import { ZOOM, ZOOM_STEP, centerAt, centerOn, contentBox, edgeMarker, fitView, p
 import CanvasToolbar from './CanvasToolbar.vue'
 import CanvasElement from './CanvasElement.vue'
 import CanvasTableEditor from './CanvasTableEditor.vue'
+import { elementFromApi } from './events.js'
 import { sumTracks, tableChanges } from './tableLayout.js'
 import ProofreadControl from '../ai/ProofreadControl.vue'
 import ReplayTimeline from '../replay/ReplayTimeline.vue'
@@ -178,6 +179,22 @@ provide('peekMemo', {
     if (!previewMemo.value || live?.status.value !== 'live') return false
     create({ ...previewMemo.value, id: newId() })
     memoPreview.value = ''
+    return true
+  },
+})
+// 피크의 버린 아이디어: 지운 요소를 현재 보드에 새 요소로 만든다. 붙었던 도형과의 연결은 되살리지 않는다(restore와 같다).
+provide('peekRestore', {
+  canRestore: computed(() => live?.status.value === 'live'),
+  restoreDeleted({ el: elementId, payload }) {
+    if (live?.status.value !== 'live' || !payload?.before) return false
+    const el = elementFromApi({ elementId, type: payload.before.type, data: payload.before.data })
+    if (el.type === 'arrow') el.startLink = el.endLink = null
+    const copy = restoredElement(el, { newId, exists: Boolean(els.value[el.id]) })
+    if (past.value) replay.goLive()
+    create(copy)
+    pickTool('select')
+    sel.value = [copy.id]
+    goTo({ x: copy.x + (copy.width ?? 0) / 2, y: copy.y + (copy.height ?? 0) / 2 })
     return true
   },
 })
@@ -1215,7 +1232,7 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
         @update:unit="value => (replay.unit = value)"
       />
       <PeekDock v-if="replay" :meeting-id="meetingId" :pose="pose" :board-height="size.height"
-        :time-of="at => timeOf(at).text" :describe="words.describe" />
+        :time-of="at => timeOf(at).text" :describe="words.describe" :name-of="nameOf" />
 
       <!-- 줌 바: 오른쪽 아래. 캔버스가 좁으면 타임라인 위로 비켜 선다(canvas.css). -->
       <div class="zoom-bar" role="group" aria-label="확대·축소">

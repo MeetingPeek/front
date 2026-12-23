@@ -2,6 +2,7 @@
 // 회의 캔버스 왼쪽 아래 피크와 패널, 위쪽 근거 띠. 화면 내용은 views.js에 등록된 컴포넌트가 채운다.
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { agentName, josa } from '../agent/agents.js'
 import MeetingMascot from '../replay/MeetingMascot.vue'
 import { useMeetingReplay } from '../replay/meetingReplay.js'
 import { QUESTION_MAX, commandView, useAsk } from './ask.js'
@@ -16,6 +17,7 @@ const props = defineProps({
   boardHeight: { type: Number, default: 0 },
   timeOf: { type: Function, required: true },
   describe: { type: Function, required: true },
+  nameOf: { type: Function, required: true },
 })
 const peek = usePeek(props.meetingId)
 const ask = useAsk(props.meetingId)
@@ -38,6 +40,9 @@ provide('peekDescribeSource', ({ seq }) => {
   const event = replay.events[seq - 1]
   return event ? props.describe(event) : '회의 기록'
 })
+// 지운 사람: "이서윤님이", 에이전트면 "이서윤의 클로드가"
+provide('peekDeletedBy', ({ who, payload }) =>
+  (payload?.agent ? josa(agentName(payload.agent), '이', '가') : `${props.nameOf(who)}님이`))
 const fromCommon = computed(() => route.query.from === 'common' && replay.active && replay.current)
 
 watch(() => [peek.open, peek.view], async ([open]) => {

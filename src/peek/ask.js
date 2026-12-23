@@ -21,20 +21,28 @@ const COMMANDS = [
   ['minutes', /회의록|할\s?일/, endsWith('만들|정리|뽑|작성')],
   ['decisions', /결정|이슈|미해결/, endsWith('정리|나누|나눠|뽑')],
 ]
+// 버린 아이디어는 전체 목록을 달라는 말만 명령이다. 정해 둔 말 말고 다른 말(주제, 사람, 시점)이 섞이면 질문으로 찾는다.
+const LOST_LIST = new RegExp('^((아까|방금|전에|지금까지|우리가|이|회의에서|이번|전체|모든|혹시|다시)\\s+)*'
+  + '(버린|버렸던|버려진|지운|지웠던|지워진|삭제한|삭제했던|삭제된|없앤)\\s*(아이디어|메모|요소|내용|항목|거|것|걸)(들)?(을|를)?'
+  + '(\\s*(목록|리스트)(을|를)?)?(\\s*(좀|다|모두|전부|다시))*(\\s*(찾아|보여|알려|꺼내)\\s*(봐|줘|줘요|주세요|줄래))?[\\s.!~]*$')
 export function commandView(text) {
   if (QUESTION.test(text) || ASKS_PAST.test(text.normalize('NFD'))) return null
+  if (LOST_LIST.test(text.trim())) return 'lost-ideas'
   return COMMANDS.find(([, topic, action]) => topic.test(text) && action.test(text))?.[0] ?? null
 }
 
 // 요소를 우클릭해 물을 때 대화에 보일 질문
 const NAMES = { table: '표는', rect: '사각형은', ellipse: '원은', diamond: '마름모는', arrow: '화살표는', stroke: '그림은' }
 const SHORT = 20
-export function whyQuestion(el) {
-  const letters = [...(el.text ?? '').replace(/\s+/g, ' ').trim()]
-  const text = letters.length > SHORT ? letters.slice(0, SHORT).join('') + '…' : letters.join('')
-  const name = text ? `‘${text}’ 메모는` : `이 ${NAMES[el.type] ?? '메모는'}`
-  return `${name} 왜 이렇게 됐어?`
+export function short(text) {
+  const letters = [...(text ?? '').replace(/\s+/g, ' ').trim()]
+  return letters.length > SHORT ? letters.slice(0, SHORT).join('') + '…' : letters.join('')
 }
+const subject = ({ type, text }) => (short(text) ? `‘${short(text)}’ 메모는` : `이 ${NAMES[type] ?? '메모는'}`)
+export const whyQuestion = el => `${subject(el)} 왜 이렇게 됐어?`
+// 지운 요소 카드(lostIdeas.js)에서 물을 때. 표와 화살표의 label은 요약이라 종류로 부른다.
+export const whyDeletedQuestion = ({ type, label }) =>
+  `${subject({ type, text: type === 'memo' || type === 'text' ? label : '' })} 왜 지웠어?`
 
 // 서버가 정한 요소 번호. 아직 저장 중인 임시 ID면 null
 export const elementNumber = id => (/^\d+$/.test(String(id)) ? Number(id) : null)
