@@ -445,9 +445,8 @@ onBeforeUnmount(() => {
               :aria-current="highlighted === message.seq ? 'true' : null"
               :title="timeFormat.format(new Date(message.at)) + ' 당시 보드 보기'"
               :aria-label="`${message.payload.content} (${timeFormat.format(new Date(message.at))} 당시 보드 보기)`"
-              @click="openAt(message)">{{ message.payload.content }}</button>
-            <PeekText v-else-if="isPeek(message)" class="message-bubble" :content="message.payload.content" />
-            <p v-else class="message-bubble">{{ message.payload.content }}</p>
+              @click="openAt(message)"><PeekText :content="message.payload.content" /></button>
+            <PeekText v-else class="message-bubble" :content="message.payload.content" />
             <PeekReplyCards v-if="workspaceChat && message.payload.peekCards?.length" :room-id="roomId" :cards="message.payload.peekCards" />
           </div>
         </div>

@@ -17,6 +17,11 @@ test('문단 바로 뒤의 목록과 CRLF도 나눈다', () => {
   assert.deepEqual(parsePeekText('할 일\r\n- 하나\r\n끝').map(b => b.type), ['text', 'list', 'text'])
 })
 
+test('제목은 기호 없이 따로 그리고 해시태그는 그대로 둔다', async () => {
+  assert.equal(await render('## 운영 **안내**\n본문\n#태그 #3'),
+    '<div class="peek-text"><p class="peek-heading">운영 <strong>안내</strong></p><p>본문<br>#태그 #3</p></div>')
+})
+
 test('HTML과 스크립트는 글자로만 보인다', async () => {
   const html = await render('<script>alert(1)</script>\n- **<img src=x onerror=alert(1)>**')
   assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'))
