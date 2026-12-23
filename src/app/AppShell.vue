@@ -213,6 +213,7 @@ const friendLabel = () => (notification.badgeCount ? `친구, 받은 요청 ${no
           <button type="button" class="outline" data-edit="nickname" :disabled="auth.busy" @click="edit('nickname')">닉네임 변경</button>
           <button type="button" class="outline" data-edit="password" :disabled="auth.busy" @click="edit('password')">비밀번호 변경</button>
         </div>
+        <RouterLink :to="{ name: 'tour' }" class="outline tour-link">체험 모아보기</RouterLink>
         <button type="button" class="outline" :disabled="auth.busy" @click="logout">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M9 12h13M17 7l5 5-5 5" /></svg>
           로그아웃

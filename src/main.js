@@ -5,6 +5,7 @@ import { createPinia } from 'pinia'
 import { createRouter, createWebHistory, RouterView } from 'vue-router'
 import FriendsView from './friend/FriendsView.vue'
 import { authRoutes, installAuthGuard } from './auth/routes.js'
+import { tourRoutes } from './tour/entry.js'
 import { useAuthStore } from './auth/store.js'
 import { answerLoginCheck } from './agent/loginCheck.js'
 import { useNotificationStore } from './app/notifications.js'
@@ -24,6 +25,8 @@ const router = createRouter({
     // AI 에이전트가 브라우저로 들어오는 링크. 들어온 뒤에는 주소에서 토큰을 지워 /agent만 남습니다.
     { path: '/agent/:token?', name: 'agent', component: () => import('./agent/AgentWebView.vue'), meta: { agent: true } },
     ...authRoutes,
+    // 1분 체험(튜토리얼). 가짜 데이터로만 움직이고 로그인도 서버도 필요 없습니다.
+    ...tourRoutes,
     { path: '/canvas', component: () => import('./canvas/CanvasView.vue') },
     // 복기 예시 (front issue #1). 서버 연동 전 예시 회의로 확인합니다.
     { path: '/replay', component: () => import('./replay/ReplayView.vue') },
