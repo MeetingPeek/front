@@ -41,8 +41,8 @@ const networkError = () => new ApiError(0, 'NETWORK_ERROR', '서버에 연결할
 const responseError = (res, data) =>
   new ApiError(res.status, data?.code ?? 'UNKNOWN_ERROR', data?.message ?? '잠시 후 다시 시도해 주세요.')
 
-export async function request(path, { method = 'GET', body, token } = {}) {
-  const res = await send(path, { method, body, token })
+export async function request(path, { method = 'GET', body, token, signal } = {}) {
+  const res = await send(path, { method, body, token, signal })
   if (res.status === 204) return null
   const data = await res.json().catch(() => null)
   if (!res.ok) throw responseError(res, data)

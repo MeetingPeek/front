@@ -50,6 +50,18 @@
 .peek-source small{flex:none;font-size:11px}
 .peek-source svg{flex:none;width:16px}
 @keyframes peek-in{from{opacity:0;transform:translateY(6px)}}
+.peek-body .peek-q{width:fit-content;max-width:88%;margin:14px 0 8px auto;padding:7px 12px;background:#d6eeff;border-radius:14px 4px 14px 14px;
+  font-weight:500;word-break:keep-all;overflow-wrap:anywhere}
+.peek-body .peek-q:first-child{margin-top:0}
+.peek-a{margin:0;line-height:1.6;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
+.peek-body .peek-a ~ .peek-guide{margin-top:4px}
+.peek-ask{position:relative;z-index:1;flex:none;display:flex;align-items:center;gap:6px;margin:8px 12px 12px;padding:4px 4px 4px 12px;
+  border:1px solid var(--line-strong);border-radius:12px;background:white}
+.peek-ask:has(input:focus-visible){border-color:var(--ink);outline:2px solid var(--focus);outline-offset:1px}
+.canvas-page .peek-ask input{flex:1;min-width:0;padding:0;border:0;outline:0;background:none;color:inherit;font:inherit;font-size:14px;letter-spacing:inherit}
+.canvas-page .peek-ask button{flex:none;padding:5px;border:var(--edge);background:var(--sun)}
+.canvas-page .peek-ask button:disabled{opacity:.45;cursor:default;transform:none}
+.peek-ask svg{width:16px;height:16px}
 .peek-waiting{margin:0;padding:14px 0 2px;font-weight:700}
 .peek-none{padding:14px 0 2px}
 .peek-none p{margin:4px 0 10px;color:var(--muted);word-break:keep-all}
