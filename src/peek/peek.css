@@ -101,3 +101,25 @@
 .peek-back-link{flex:none;padding:4px 9px;border:1px solid var(--line-strong);border-radius:8px;background:white;
   color:var(--ink);font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap}
 .peek-back-link:hover{background:var(--hover)}
+
+/* 보드에 정리: 나만 보는 점선 초안 */
+.peek-draft{position:absolute;z-index:2;cursor:move}
+.peek-draft .el{left:0;top:0;cursor:move;opacity:.9}
+.peek-draft .el:is(.memo,.table){border-style:dashed;box-shadow:none}
+.peek-draft .el.table{border-width:2px}
+.peek-draft .el.text:not(.editor){outline:2px dashed var(--ink);outline-offset:4px}
+.peek-draft textarea.editor{z-index:1;cursor:text;opacity:1}
+.peek-draft textarea.editor.memo{padding:12px;border:3px dashed var(--ink)}
+.canvas-page .peek-draft-drop{position:absolute;z-index:2;top:-13px;right:-13px;padding:3px;background:white;border:1.5px solid var(--ink);border-radius:50%;
+  scale:calc(1 / var(--z))}
+.canvas-page .peek-draft-drop:hover{background:var(--pink)}
+.peek-draft-drop svg{display:block;width:16px;height:16px;stroke-width:2.4}
+.peek-draft-lines{z-index:2}
+.peek-draft-lines .ink{opacity:.75}
+.peek-draft-lines .dashed{stroke-dasharray:3 10}
+.peek-plan-tip{margin-top:12px}
+.canvas-page .peek-strip .peek-action{flex:none;padding:4px 11px}
+/* 색 막대, 실시간 안내와 겹치지 않게 차례로 내려 선다. */
+.canvas:has(.style-bar) .peek-strip{top:140px}
+.canvas:has(.peek-strip) .live-notice{top:160px}
+.canvas:has(.style-bar):has(.peek-strip) .live-notice{top:212px}

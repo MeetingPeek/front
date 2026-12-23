@@ -20,3 +20,10 @@ export const getMeetingSummary = (token, meetingId) =>
 // 응답: { answer, status: ANSWERED | NOT_FOUND | HISTORY_ONLY | EMPTY, untilSeq, limited, sources: [{ seq, messageId, kind, time, actor, label }] }
 export const askMeeting = (token, meetingId, { question, elementId = null, signal }) =>
   request(path(meetingId, 'ask'), { method: 'POST', token, body: { question, elementId }, signal })
+
+// 보드에 정리: 지금 점선 초안과 말(instruction)을 보내 다음 초안을 받는다. 서버는 보드를 바꾸지 않는다(ai docs/board-plan.md).
+// 응답: { action: UPDATE_DRAFT | APPROVE | CANCEL | UNDO_LAST_COMMIT | CLARIFY, reply, layout, placement, drafts, arrows, sources }
+export const planBoard = (token, meetingId, { instruction = '', currentDrafts = [], currentArrows = [], hasRecentCommit = false, signal }) =>
+  request(path(meetingId, 'board-plan'), {
+    method: 'POST', token, body: { instruction, currentDrafts, currentArrows, hasRecentCommit }, signal,
+  })

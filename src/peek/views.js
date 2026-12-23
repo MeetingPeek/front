@@ -6,6 +6,7 @@
 // hidden: 메뉴에는 넣지 않는다(아래 입력창이나 보드 메뉴에서 연다)
 // icon: 24x24 선 그림의 path, note(peek): 메뉴에서 제목 아래에 보일 설명
 import AskView from './AskView.vue'
+import BoardPlanView from './BoardPlanView.vue'
 import CatchUpView from './CatchUpView.vue'
 import LostIdeasView from './LostIdeasView.vue'
 import MeetingSummaryView from './MeetingSummaryView.vue'
@@ -34,6 +35,13 @@ export const VIEWS = [
     note: () => '회의 결론과 담당자별 할 일을 정리해요',
     component: MeetingSummaryView,
     props: { mode: 'minutes' },
+  },
+  {
+    id: 'board-plan',
+    title: '보드에 정리',
+    icon: 'M4 4h7v7H4zM15 5h5M15 9h5M4 16h5M4 20h5M14 14h6v6h-6z',
+    note: () => '결정과 할 일을 보드에 미리 그려 봐요',
+    component: BoardPlanView,
   },
   {
     id: 'lost-ideas',

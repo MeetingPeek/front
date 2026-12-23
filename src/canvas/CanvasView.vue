@@ -25,6 +25,8 @@ import { sumTracks, tableChanges } from './tableLayout.js'
 import ProofreadControl from '../ai/ProofreadControl.vue'
 import ReplayTimeline from '../replay/ReplayTimeline.vue'
 import PeekDock from '../peek/PeekDock.vue'
+import BoardDrafts from '../peek/BoardDrafts.vue'
+import { draftArrow, draftElement, useBoardPlan } from '../peek/boardPlan.js'
 import { usePeek } from '../peek/store.js'
 import { elementNumber, useAsk, whyQuestion } from '../peek/ask.js'
 import { timeReader } from '../replay/time.js'
@@ -143,6 +145,7 @@ function undoRedo(direction) {
 const replay = props.meetingId == null ? null : useMeetingReplay(props.meetingId)
 const past = computed(() => Boolean(replay?.active))
 const peek = props.meetingId == null ? null : usePeek(props.meetingId)
+const boardPlan = props.meetingId == null ? null : useBoardPlan(props.meetingId)
 const nameOf = who => props.members.find(m => m.userId === who)?.nickname ?? '참여자'
 const words = computed(() => describer(replay?.events ?? [], nameOf))
 const timeOf = computed(() => timeReader(replay?.events ?? []))
@@ -207,6 +210,66 @@ provide('peekRestore', {
     return true
   },
 })
+
+// 피크의 보드에 정리: 점선 초안(peek/boardPlan.js)을 실제 요소로 넣고 되돌린다. 기존 요소는 고치거나 지우지 않는다.
+const editedByOthers = id => replay.events.some(e => e.type === 'ELEMENT_UPDATE' && String(e.el) === id
+  && e.who !== (props.userId ?? auth.user?.userId))
+const peekBoard = {
+  canCommit: computed(() => live?.status.value === 'live'),
+  getBoardSnapshot: () => ({
+    elements: list.value.map(asDrawn),
+    center: toWorld(cam.value, size.value.width / 2, size.value.height / 2),
+  }),
+  hasAny: ids => ids.some(id => lookup(id)),
+  // 만든 요소들의 ID를 돌려준다. 한 번에 만들어 Ctrl+Z 한 번으로 모두 되돌아간다.
+  commitDrafts(drafts, arrows) {
+    if (!peekBoard.canCommit.value || !drafts.length) return null
+    if (past.value) replay.goLive()
+    const boxes = new Map(drafts.map(draft => [draft.draftId, { ...draftElement(draft), id: newId() }]))
+    for (const element of boxes.values()) create(element)
+    const lines = arrows.map(({ fromDraftId, toDraftId }) => {
+      const from = boxes.get(fromDraftId)
+      const to = boxes.get(toDraftId)
+      const ends = draftArrow(from, to)
+      return {
+        ...arrowFromPoints(newId(), [ends.from.x, ends.from.y], [ends.to.x, ends.to.y]),
+        startLink: { elementId: from.id, ...ends.from.link }, endLink: { elementId: to.id, ...ends.to.link },
+      }
+    })
+    lines.forEach(create)
+    const ids = [...boxes.values()].map(element => element.id)
+    pickTool('select')
+    peekBoard.focusDrafts(drafts)
+    sel.value = ids
+    return ids.concat(lines.map(line => line.id))
+  },
+  // 방금 넣은 요소들을 지운다. 다른 참여자가 고친 요소는 남긴다(서버도 undoCreate로 다시 확인한다).
+  // 지금 보낼 수 없으면 null
+  undoCommitted(ids) {
+    if (!peekBoard.canCommit.value || !live.canUndoRedo()) return null
+    const present = ids.map(rid).filter(id => lookup(id))
+    const mine = present.filter(id => !editedByOthers(id))
+    if (!mine.every(id => live.canEditVersioned(id))) return null
+    sel.value = sel.value.filter(id => !mine.includes(rid(id)))
+    for (const id of mine.sort(arrowsFirst)) edit({ kind: 'delete', id, baseVersion: lookup(id).version, undoCreate: true })
+    return { removed: mine.length, kept: present.length - mine.length }
+  },
+  // 초안이 도구 막대, 타임라인, 열린 피크 패널에 가리지 않게 화면을 옮긴다. 다 들어오지 않을 때만 축소하고,
+  // 좁은 화면이라 읽을 수 없게 작아지면 첫 초안을 보여 준다. 고른 요소는 내려놓아 Esc가 바로 초안을 취소하게 한다.
+  focusDrafts(drafts) {
+    if (!drafts.length) return
+    if (past.value && !peek.tour) replay.goLive()
+    sel.value = []
+    const panel = peek.open && size.value.width >= 900 ? 380 : 0
+    const fit = (items, zoom) => fitView(contentBox(items), size.value.width, size.value.height,
+      { top: EDGE.top + 80, right: EDGE.right + 24, bottom: EDGE.bottom + 24, left: EDGE.left + 24 + panel }, zoom)
+    const all = fit(drafts, cam.value.z)
+    const readable = Math.min(cam.value.z, 0.6)
+    glideTo(all.z >= readable ? all : centerAt({ ...cam.value, z: readable }, drafts[0].x + drafts[0].width / 2,
+      drafts[0].y + drafts[0].height / 2, size.value.width, size.value.height))
+  },
+}
+provide('peekBoard', peekBoard)
 
 let sizeObserver = null
 // 테두리 표시를 두지 않는 여백: 위는 도구 막대, 회의면 아래는 복기 타임라인과 파란 친구 자리
@@ -798,6 +861,9 @@ function onKeydown(e) {
     return
   }
   if (e.target.closest?.('textarea, input, .canvas-proofread')) return
+  // 고른 것이나 그리던 것이 없으면 Esc로 점선 초안을 취소한다.
+  if (e.key === 'Escape' && boardPlan?.drafts.length && !past.value && !tableEdit.value
+    && tool.value === 'select' && !sel.value.length && !draft.value) return boardPlan.cancel()
   // 전체화면은 Esc로 끝낸다. 브라우저 전체화면이면 브라우저가 먼저 끝내고, 창 안 전체화면이면 여기서 끝낸다.
   if (e.key === 'Escape' && fullscreen.value) {
     void exitFullscreen()
@@ -1105,6 +1171,8 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
               ? { focus: focusId === el.id, selected: replay.selectedIds.includes(el.id) }
               : { selected: tool === 'select' && isSelected(el.id) }"
           />
+
+          <BoardDrafts v-if="boardPlan?.drafts.length && !past" :meeting-id="meetingId" :zoom="cam.z" />
 
           <!-- 고른 과거 요소의 작은 "현재로 가져오기" 버튼 (프로토타입 el-history) -->
           <button v-if="restoreSpot" type="button" class="el-restore" :style="restoreSpot"
