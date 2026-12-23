@@ -1,0 +1,79 @@
+/* AI 에이전트: 아바타, 부르기 창, 에이전트가 보는 화면(/agent). prototype-site/style.css의 에이전트 영역을 옮겼습니다. */
+.agent-avatar { display: inline-grid; place-items: center; flex: none; box-sizing: border-box; width: 32px; height: 32px; overflow: hidden;
+  border: 1px solid rgb(10 24 49 / 12%); border-radius: 9px; color: var(--muted); font-size: 11px; font-weight: 800; }
+.agent-avatar > svg:not(.chat-icon) { display: block; width: 100%; height: 100%; }
+.agent-avatar.blank, .agent-avatar.more { border-color: transparent; background: var(--hover); }
+.agent-avatar .chat-icon { width: 16px; height: 16px; }
+
+/* 회의 헤더: 사람들 왼쪽에 겹쳐 놓고 14px 띄운다 */
+.chat-app .meeting-members .agent-avatar { width: 28px; height: 28px; border-radius: 8px; box-shadow: 0 0 0 1.5px white; }
+.meeting-members .agent-avatar.more { font-size: 10px; }
+.meeting-members .agent-avatar + .agent-avatar { margin-left: -5px; }
+.meeting-members .agent-avatar + .chat-avatar { margin-left: 14px; }
+@media (max-width: 760px) { .chat-app .meeting-members .agent-avatar { display: none; } }
+.message-byline .message-agent { color: var(--muted); font-size: 11px; white-space: nowrap; }
+
+/* 멤버 초대 창 맨 아래 한 줄 */
+.chat-app .agent-entry { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 16px; padding: 12px 8px 0; border: 0;
+  border-top: 1px solid var(--line); background: none; text-align: left; }
+.agent-entry:hover b { text-decoration: underline; }
+.agent-entry b { font-size: 14px; }
+.agent-entry small { display: block; }
+:is(.agent-entry, .agent-row) small { color: var(--muted); font-size: 12px; }
+:is(.agent-entry, button.agent-row) > .chat-icon { width: 16px; height: 16px; rotate: 180deg; color: var(--muted); }
+.agent-grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* 부르기 창 */
+.agent-dialog { width: min(400px, calc(100vw - 36px)); max-height: calc(100dvh - 24px); overflow: auto; overscroll-behavior: contain; }
+.agent-dialog-heading { display: flex; align-items: center; gap: 4px; margin-bottom: 12px; }
+.chat-app .agent-dialog-heading h2 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; outline: none; }
+.chat-app .agent-dialog .agent-icon-button { flex: none; width: 32px; min-height: 32px; padding: 0; }
+.agent-dialog-heading .agent-icon-button:first-child { margin-left: -8px; }
+.agent-close { margin-right: -8px; rotate: 45deg; }
+.agent-dialog-heading .agent-hidden { opacity: 0; }
+.agent-dialog p { margin: 0 0 16px; color: var(--muted); word-break: keep-all; }
+.chat-app .agent-dialog .dialog-error { margin: 12px 0 0; color: var(--danger-ink); font-size: 13px; }
+.chat-app .agent-dialog .agent-wide { width: 100%; }
+.chat-app .agent-dialog .agent-small { flex: none; min-height: 32px; padding: 4px 10px; font-size: 13px; }
+.chat-app .agent-list { max-height: min(46dvh, 370px); margin-bottom: 16px; padding: 0; overflow: auto; list-style: none; scrollbar-width: thin; }
+.agent-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 8px; border: 0; border-bottom: 1px solid var(--line);
+  background: none; text-align: left; }
+.agent-row:last-child { border-bottom: 0; }
+.agent-row b { font-weight: 600; }
+.agent-list .agent-grow small { display: block; }
+button.agent-row:hover { background: var(--subtle); }
+.agent-form { display: grid; gap: 12px; }
+.chat-app .agent-form textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 12px; resize: none; }
+.agent-form label { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.chat-app .agent-form [type="checkbox"] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--ink); }
+.agent-dialog details { margin: 12px 0; color: var(--muted); font-size: 13px; }
+.agent-dialog summary { width: fit-content; margin: auto; cursor: pointer; }
+.agent-dialog pre { margin: 8px 0 0; padding: 12px; border-radius: 12px; background: var(--subtle); color: var(--ink); font: inherit;
+  white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-note { display: block; color: var(--muted); font-size: 12px; text-align: center; }
+.agent-wait { display: grid; justify-items: center; gap: 8px; text-align: center; }
+.agent-wait h3 { margin: 0; font-size: 16px; }
+.agent-wait p { margin: 0 0 4px; }
+.agent-scene { display: block; width: 150px; max-width: 100%; overflow: visible; }
+.agent-scene.search :is(.pupils, .glass) { animation: agent-look 2.7s ease-in-out infinite; }
+@keyframes agent-look { 0%, 100% { translate: -9px 0; } 50% { translate: 8px 0; } }
+@media (prefers-reduced-motion: reduce) { .agent-scene * { animation: none !important; } }
+.agent-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.chat-app .agent-link { padding: 4px; border: 0; background: none; color: var(--muted); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+
+/* 회의에서는 알림이 아래 타임라인과 단위 버튼을 가리지 않게 올린다 */
+.app:has(.meeting-board) .toast { bottom: 148px; width: max-content; max-width: calc(100vw - 32px); }
+
+/* 브라우저로 들어온 에이전트의 화면 */
+.agent-page { box-sizing: border-box; width: min(100%, 640px); min-height: 100dvh; margin: auto; padding: 32px 20px; background: white; }
+.agent-page > header { display: flex; align-items: center; gap: 12px; }
+.agent-page > header h1 { flex: 1; min-width: 0; }
+.agent-page > p { color: var(--muted); overflow-wrap: anywhere; }
+.chat-app.agent-page h2 { margin: 24px 0 8px; font-size: 15px; }
+.chat-app.agent-page ul { padding-left: 20px; overflow-wrap: anywhere; }
+.agent-page li { white-space: pre-wrap; }
+.agent-page ol { margin: 0; padding: 0; list-style: none; }
+.agent-page ol li { white-space: normal; }
+.chat-app.agent-page .conversation-composer { position: sticky; bottom: 12px; margin: 16px 0 0; background: white; }
+.agent-page .send-error { margin: 8px 0 0; }
+.agent-stop .invite-card p { color: var(--muted); text-align: center; text-wrap: balance; word-break: keep-all; }

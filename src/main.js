@@ -18,6 +18,8 @@ const router = createRouter({
     { path: '/chatroom/:id(\\d+)?', name: 'workspace-chat', component: workspaceView },
     { path: '/chatroom/:id(\\d+)/meeting/:meetingId(\\d+)', name: 'workspace-meeting', component: workspaceView },
     { path: '/chatroom/invite/:token', name: 'chat-invite', component: () => import('./chat/InviteView.vue') },
+    // AI 에이전트가 브라우저로 들어오는 링크. 들어온 뒤에는 주소에서 토큰을 지워 /agent만 남습니다.
+    { path: '/agent/:token?', name: 'agent', component: () => import('./agent/AgentWebView.vue'), meta: { agent: true } },
     ...authRoutes,
     { path: '/canvas', component: () => import('./canvas/CanvasView.vue') },
     // 복기 예시 (front issue #1). 서버 연동 전 예시 회의로 확인합니다.

@@ -8,6 +8,9 @@ import ChatIcon from '../chat/ChatIcon.vue'
 import { parseSeq, useMeetingReplay } from '../replay/meetingReplay.js'
 import { usePeek } from '../peek/store.js'
 import { useMeetingParticipants } from '../canvas/participants.js'
+import AgentAvatar from '../agent/AgentAvatar.vue'
+import { agentName, stackAgents } from '../agent/agents.js'
+import { useMeetingAgents } from '../agent/store.js'
 import { getMeeting, saveMeetingMinutes } from './api.js'
 import './meeting.css'
 
@@ -43,6 +46,11 @@ const participants = useMeetingParticipants(props.meetingId)
 const isOn = m => participants.isOnline(m.userId)
 const faces = computed(() => [...props.members].sort((a, b) => isOn(b) - isOn(a)).slice(0, 3))
 const onlineCount = computed(() => props.members.filter(isOn).length)
+// 참여 중인 AI 에이전트. 사람들 왼쪽에 네모난 아바타로 겹쳐 놓는다.
+const agents = useMeetingAgents(props.meetingId)
+const agentStack = computed(() => stackAgents(agents.joined))
+const membersLabel = computed(() => `멤버 초대, 지금 ${onlineCount.value}명 접속 중`
+  + (agents.joined.length ? `, AI 에이전트 ${agents.joined.length}개 참여 중` : ''))
 let active = true
 
 async function load() {
@@ -97,6 +105,8 @@ watch(() => peek.expired, on => { if (on) emit('expired') })
 onMounted(() => {
   document.addEventListener('visibilitychange', onSeen)
   void load()
+  // 에이전트 목록을 못 받아도 회의는 그대로 쓴다.
+  agents.start().catch(failure => { if (active && failure.status === 401) emit('expired') })
 })
 onBeforeUnmount(() => {
   active = false
@@ -104,6 +114,7 @@ onBeforeUnmount(() => {
   peek.leave()
   replay.reset()
   participants.reset()
+  agents.reset()
 })
 </script>
 
@@ -116,7 +127,9 @@ onBeforeUnmount(() => {
       <span class="meeting-crumb-slash" aria-hidden="true">/</span>
       <h2 v-if="meeting">{{ meeting.title }}</h2>
       <span class="meeting-grow" />
-      <button type="button" class="meeting-members" :aria-label="`멤버 초대, 지금 ${onlineCount}명 접속 중`" title="멤버 초대" @click="emit('invite')">
+      <button type="button" class="meeting-members" :aria-label="membersLabel" title="멤버 초대" @click="emit('invite')">
+        <AgentAvatar v-for="agent in agentStack.shown" :key="'agent-' + agent.inviteId" :service="agent.serviceName" :title="agentName(agent)" />
+        <span v-if="agentStack.rest.length" class="agent-avatar more" :title="agentStack.rest.map(agentName).join(', ')" aria-hidden="true">+{{ agentStack.rest.length }}</span>
         <span v-for="m in faces" :key="m.userId" class="chat-avatar"
           :class="{ 'avatar-you': m.userId === userId, on: isOn(m), off: !isOn(m) }"
           :title="`${m.nickname} · ${isOn(m) ? '접속 중' : '오프라인'}`" aria-hidden="true">

@@ -17,8 +17,8 @@ export class ApiError extends Error {
 
 // token이 있으면 Authorization: Bearer로 붙입니다.
 // 구글 가입 세션은 HttpOnly 쿠키라서 모든 요청에 credentials: 'include'를 둡니다.
-async function send(path, { method, body, token, accept, signal }) {
-  const headers = {}
+async function send(path, { method, body, token, accept, signal, headers: extra, credentials = 'include' }) {
+  const headers = { ...extra }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
   if (accept) headers.Accept = accept
@@ -28,7 +28,7 @@ async function send(path, { method, body, token, accept, signal }) {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
-      credentials: 'include',
+      credentials,
       signal,
     })
   } catch (error) {
@@ -41,8 +41,9 @@ const networkError = () => new ApiError(0, 'NETWORK_ERROR', '서버에 연결할
 const responseError = (res, data) =>
   new ApiError(res.status, data?.code ?? 'UNKNOWN_ERROR', data?.message ?? '잠시 후 다시 시도해 주세요.')
 
-export async function request(path, { method = 'GET', body, token } = {}) {
-  const res = await send(path, { method, body, token })
+// headers와 credentials는 로그인과 다른 신분으로 부르는 에이전트 전용 API(agent/api.js)가 씁니다.
+export async function request(path, { method = 'GET', body, token, headers, credentials } = {}) {
+  const res = await send(path, { method, body, token, headers, credentials })
   if (res.status === 204) return null
   const data = await res.json().catch(() => null)
   if (!res.ok) throw responseError(res, data)
