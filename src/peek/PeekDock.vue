@@ -3,9 +3,10 @@
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { agentName, josa } from '../agent/agents.js'
+import { useAuthStore } from '../auth/store.js'
 import MeetingMascot from '../replay/MeetingMascot.vue'
 import { useMeetingReplay } from '../replay/meetingReplay.js'
-import { QUESTION_MAX, commandView, toBoardPlan, useAsk } from './ask.js'
+import { QUESTION_MAX, routeInput, useAsk } from './ask.js'
 import { useBoardPlan } from './boardPlan.js'
 import PeekIcon from './PeekIcon.vue'
 import { usePeek } from './store.js'
@@ -20,6 +21,7 @@ const props = defineProps({
   describe: { type: Function, required: true },
   nameOf: { type: Function, required: true },
 })
+const auth = useAuthStore()
 const peek = usePeek(props.meetingId)
 const ask = useAsk(props.meetingId)
 const plan = useBoardPlan(props.meetingId)
@@ -31,11 +33,12 @@ const panel = ref(null)
 const busy = ref(false)
 const input = ref(null)
 const question = ref('')
-const waiting = computed(() => ask.loading || plan.loading)
+const routing = ref(false) // 애매한 말을 어디로 보낼지 서버에 묻는 중
+const waiting = computed(() => routing.value || ask.loading || plan.loading)
 const menuViews = VIEWS.filter(view => !view.hidden)
 const current = computed(() => VIEWS.find(view => view.id === peek.view) ?? null)
 const face = computed(() => {
-  if (peek.open) return busy.value ? 'reading' : 'done'
+  if (peek.open) return busy.value || routing.value ? 'reading' : 'done'
   return props.pose === 'sleep' && peek.calling ? 'awake' : props.pose
 })
 const sourceEvent = computed(() => (peek.source ? replay.events[peek.source.seq - 1] ?? null : null))
@@ -60,21 +63,36 @@ watch(() => [peek.open, peek.view], async ([open]) => {
 
 // 메뉴에서 보드에 정리를 고르면 바로 기본 초안을 만든다. 떠 있는 초안이 있으면 이어서 고친다.
 function openView(id) {
+  if (routing.value) return
   if (id === 'board-plan' && !plan.drafts.length) void plan.send('')
   peek.show(id)
 }
 
-// 보드 초안에 하는 말과 명확한 실행 명령이면 그 화면으로, 나머지는 모두 질문으로 보낸다.
-function submit() {
+// 보드 초안에 하는 말과 실행 명령이면 그 화면으로, 나머지는 모두 질문으로 보낸다.
+// 보낼 곳이 정해질 때까지 쓴 말은 입력창에 그대로 둔다.
+let routeRequest = null
+async function submit() {
   const text = question.value.trim()
   if (!text || waiting.value) return
-  const toPlan = toBoardPlan(text, { hasDrafts: plan.drafts.length > 0, hasRecentCommit: plan.hasRecentCommit, view: peek.view })
-  const view = toPlan ? 'board-plan' : commandView(text)
-  if (toPlan) void plan.send(text)
-  else if (!view) void ask.ask(text)
+  const request = routeRequest = new AbortController()
+  const state = { hasDrafts: plan.drafts.length > 0, hasRecentCommit: plan.hasRecentCommit, view: peek.view }
+  routing.value = true
+  const target = await routeInput(auth.token, props.meetingId, text, state,
+    { signal: request.signal, onExpired: () => { peek.expired = true } })
+  if (request.signal.aborted) return
+  routing.value = false
+  // 기다리는 동안 보드에서 다른 질문을 시작했으면 그 답이 끝난 뒤 다시 보낼 수 있게 남겨 둔다.
+  if (!target || waiting.value) return
+  if (target === 'board-plan') void plan.send(text)
+  else if (target === 'ask') void ask.ask(text)
   question.value = ''
+  // 기다리는 동안 패널을 닫았으면 다시 열지 않고, 다음에 열 때 보이게만 한다.
+  if (!peek.open) {
+    peek.view = target
+    return
+  }
+  peek.show(target)
   input.value?.focus()
-  peek.show(view ?? 'ask')
 }
 // 한글 조합 중 엔터는 글자 확정용
 function onEnter(e) {
@@ -101,6 +119,7 @@ onMounted(() => {
   document.addEventListener('pointerdown', onPointerDown)
 })
 onBeforeUnmount(() => {
+  routeRequest?.abort()
   plan.detach(board)
   clearTimeout(feedbackTimer)
   document.removeEventListener('pointerdown', onPointerDown)
@@ -134,9 +153,10 @@ onBeforeUnmount(() => {
         </template>
       </div>
       <form class="peek-ask" @submit.prevent="submit">
-        <input ref="input" v-model="question" aria-label="피크에게 질문" :placeholder="plan.drafts.length ? '초안 고치기: 할 일은 표로 바꿔줘' : '피크에게 물어보기'" :maxlength="QUESTION_MAX"
+        <input ref="input" v-model="question" aria-label="피크에게 묻거나 시키기" :placeholder="plan.drafts.length ? '초안 고치기: 할 일은 표로 바꿔줘' : '피크에게 물어보거나 시켜보세요'"
+          :maxlength="QUESTION_MAX" :readonly="routing" :aria-busy="routing"
           autocomplete="off" required @keydown.enter="onEnter">
-        <button type="submit" aria-label="물어보기" title="물어보기" :disabled="waiting"><PeekIcon d="M12 20V4m-7 7 7-7 7 7" /></button>
+        <button type="submit" aria-label="보내기" title="보내기" :disabled="waiting"><PeekIcon d="M12 20V4m-7 7 7-7 7 7" /></button>
       </form>
     </section>
   </div>
