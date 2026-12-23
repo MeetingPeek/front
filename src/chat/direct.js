@@ -1,4 +1,4 @@
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { useAuthStore } from '../auth/store.js'
 import { listDirectChats, openDirectChat, readDirectChat } from './api.js'
@@ -15,6 +15,7 @@ export function sortChats(chats) {
 export const useDirectChatStore = defineStore('directChat', () => {
   const auth = useAuthStore()
   const chats = ref([])
+  const conversations = computed(() => chats.value.filter(chat => chat.lastMessage))
   const loaded = ref(false)
   const viewing = ref(null) // 지금 열어 둔 1:1 방. 그 방의 새 메시지는 안 읽음으로 세지 않는다.
   const readUpTo = new Map() // 방 → 읽음 처리를 보낸 마지막 메시지 ID
@@ -37,7 +38,14 @@ export const useDirectChatStore = defineStore('directChat', () => {
     applied = version
     // 채팅을 여는 요청과 목록 조회가 겹쳐도 방금 열린 방을 유지합니다.
     const byId = new Map(chats.value.map(chat => [chat.chatroomId, chat]))
-    for (const chat of result) byId.set(chat.chatroomId, chat)
+    for (const chat of result) {
+      const known = byId.get(chat.chatroomId)
+      if ((known?.lastMessage?.messageId ?? 0) > (chat.lastMessage?.messageId ?? 0)) {
+        byId.set(chat.chatroomId, { ...chat, lastMessage: known.lastMessage, unreadCount: known.unreadCount })
+      } else {
+        byId.set(chat.chatroomId, chat)
+      }
+    }
     chats.value = sortChats([...byId.values()])
     loaded.value = true
   }
@@ -56,8 +64,8 @@ export const useDirectChatStore = defineStore('directChat', () => {
     }
     if ((chat.lastMessage?.messageId ?? 0) >= event.messageId) return null
     const message = { messageId: event.messageId, content: event.content, senderUserId: event.senderUserId, at: event.at }
-    const open = viewing.value === event.chatroomId
-    update(event.chatroomId, item => ({ lastMessage: message, unreadCount: open ? item.unreadCount ?? 0 : (item.unreadCount ?? 0) + 1 }))
+    const read = viewing.value === event.chatroomId || event.type === 'DIRECT_MESSAGE_SENT'
+    update(event.chatroomId, item => ({ lastMessage: message, unreadCount: (item.unreadCount ?? 0) + (read ? 0 : 1) }))
     return chat
   }
 
@@ -92,5 +100,5 @@ export const useDirectChatStore = defineStore('directChat', () => {
     return chat
   }
 
-  return { chats, loaded, viewing, load, open, receive, readElsewhere, seen, unreadTotal }
+  return { chats, conversations, loaded, viewing, load, open, receive, readElsewhere, seen, unreadTotal }
 })

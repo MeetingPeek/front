@@ -58,8 +58,8 @@ onMounted(() => {
         </RouterLink>
         <slot name="workspaceAction" :expanded="expanded" />
       </div>
-      <div v-if="direct.chats.length" class="rail-group direct-rail" role="group" aria-label="1:1 채팅">
-        <RouterLink v-for="chat in direct.chats" :key="chat.chatroomId" :to="directChatLocation(chat.chatroomId)"
+      <div v-if="direct.conversations.length" class="rail-group direct-rail" role="group" aria-label="1:1 채팅">
+        <RouterLink v-for="chat in direct.conversations" :key="chat.chatroomId" :to="directChatLocation(chat.chatroomId)"
           class="rail-item" active-class="" exact-active-class="selected"
           :aria-label="directLabel(chat)" :title="expanded ? undefined : directLabel(chat)" v-on="slideOn">
           <span class="workspace-tile direct-tile">

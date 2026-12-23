@@ -14,6 +14,7 @@ const { useAuthStore } = await import('../src/auth/store.js')
 const { useFriendStore } = await import('../src/friend/store.js')
 const { useInviteStore } = await import('../src/chat/invites.js')
 const { useDirectChatStore } = await import('../src/chat/direct.js')
+const { useRoomStore } = await import('../src/chat/rooms.js')
 const { useNotificationStore, friendToast, inviteToast } = await import('../src/app/notifications.js')
 
 const JIHO = { userId: 5, loginId: 'jiho', nickname: '지호' }
@@ -39,6 +40,7 @@ function serve(state) {
       '/api/friend/request/sent': server.sent ?? [],
       '/api/chatroom/invites/received': server.invites,
       '/api/direct-chat': server.directChats ?? [],
+      '/api/chatroom': server.rooms ?? [],
     }[path]
     return new Response(JSON.stringify(data ?? { code: 'NOT_FOUND' }), { status: data ? 200 : 404 })
   }
@@ -93,18 +95,18 @@ test('다른 계정으로 바뀌면 이전 연결을 닫고 새 토큰으로 다
   assert.equal(sockets[1].options.token, 'jwt-2')
 })
 
-test('연결(재연결 포함)되면 친구·요청·초대·1:1 채팅 목록을 다시 불러온다', async () => {
+test('연결(재연결 포함)되면 친구·요청·초대·워크스페이스·1:1 채팅 목록을 다시 불러온다', async () => {
   serve({ friends: [], received: [], invites: [INVITE] })
   const { auth, invites, notification } = setup()
   await login(auth)
   sockets[0].options.onConnect()
   await settle()
-  assert.deepEqual([...gets].sort(), ['/api/chatroom/invites/received', '/api/direct-chat', '/api/friend', '/api/friend/request', '/api/friend/request/sent'])
+  assert.deepEqual([...gets].sort(), ['/api/chatroom', '/api/chatroom/invites/received', '/api/direct-chat', '/api/friend', '/api/friend/request', '/api/friend/request/sent'])
   assert.equal(invites.count, 1)
   assert.equal(notification.connected, true)
 })
 
-test('상대가 1:1 채팅을 열면 사이드바 목록을 갱신하고 계정 변경 시 비운다', async () => {
+test('메시지가 없는 새 1:1 방은 열 수 있어도 사이드바에는 표시하지 않는다', async () => {
   serve({ friends: [], received: [], invites: [] })
   const { auth } = setup()
   const direct = useDirectChatStore()
@@ -113,6 +115,7 @@ test('상대가 1:1 채팅을 열면 사이드바 목록을 갱신하고 계정 
   server.directChats = [chat]
   await sockets[0].options.onRoomEvent({ type: 'DIRECT_CHAT_OPENED', chatroomId: 20, requesterUserId: 12, receiverUserId: 5 })
   assert.deepEqual(direct.chats, [chat])
+  assert.deepEqual(direct.conversations, [])
   auth.clear()
   assert.deepEqual(direct.chats, [])
 })
@@ -192,12 +195,42 @@ test('1:1 새 메시지가 오면 안 읽은 수를 올리고 맨 위로 올린 
   const direct = useDirectChatStore()
   await login(auth)
   await direct.load()
-  assert.deepEqual(direct.chats.map(c => c.chatroomId), [30, 20], '메시지가 없는 방은 뒤')
+  assert.deepEqual(direct.conversations.map(c => c.chatroomId), [30], '메시지가 없는 방은 숨김')
   await sockets[0].options.onRoomEvent(dm(60))
   await sockets[0].options.onRoomEvent(dm(60))
-  assert.deepEqual(direct.chats.map(c => [c.chatroomId, c.unreadCount]), [[20, 1], [30, 0]])
+  assert.deepEqual(direct.conversations.map(c => [c.chatroomId, c.unreadCount]), [[20, 1], [30, 0]])
   assert.equal(direct.unreadTotal(), 1)
   assert.equal(notification.toast.text, '민지: 하이')
+})
+
+test('내가 보낸 메시지도 다른 화면에 열린 사이드바 순서를 바꾸고 안 읽음은 유지한다', async () => {
+  const other = { chatroomId: 30, userId: 19, lastMessage: { messageId: 50 } }
+  serve({ friends: [JIHO], received: [], invites: [], directChats: [MINJI_CHAT, other] })
+  const { auth, notification } = setup()
+  const direct = useDirectChatStore()
+  await login(auth)
+  await direct.load()
+  const oldSnapshot = direct.load()
+  await sockets[0].options.onRoomEvent({ ...dm(60), type: 'DIRECT_MESSAGE_SENT', senderUserId: JIHO.userId })
+  await oldSnapshot
+  assert.deepEqual(direct.conversations.map(c => c.chatroomId), [20, 30])
+  assert.equal(direct.conversations[0].unreadCount, 0)
+  assert.equal(notification.toast, null)
+})
+
+test('워크스페이스 알림을 받으면 이전 REST 응답이 도착해도 최신 방이 맨 위에 남는다', async () => {
+  serve({ friends: [], received: [], invites: [], rooms: [
+    { chatroomId: 6, lastMessageId: 35 },
+    { chatroomId: 2, lastMessageId: 20 },
+  ] })
+  const { auth } = setup()
+  const rooms = useRoomStore()
+  await login(auth)
+  const pending = rooms.load()
+  await sockets[0].options.onRoomEvent({ type: 'WORKSPACE_MESSAGE_POSTED', chatroomId: 2, messageId: 40 })
+  await pending
+  await sockets[0].options.onRoomEvent({ type: 'WORKSPACE_MESSAGE_POSTED', chatroomId: 6, messageId: 30 })
+  assert.deepEqual(rooms.rooms.map(room => room.chatroomId), [2, 6])
 })
 
 test('열어 둔 1:1 방의 새 메시지는 알리지 않고 안 읽음으로 세지 않는다', async () => {
