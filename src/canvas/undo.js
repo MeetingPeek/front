@@ -33,7 +33,9 @@ export function stepFor(op, current) {
 // 되돌릴 수 없으면 { skipped: 'gone' | 'changed' }를 준다.
 export function inverseOf(step, lookup, newId) {
   const el = lookup(step.id)
-  if (step.kind === 'create') return el ? { op: { kind: 'delete', id: step.id, baseVersion: el.version } } : { skipped: 'gone' }
+  if (step.kind === 'create') {
+    return el ? { op: { kind: 'delete', id: step.id, baseVersion: el.version, undoCreate: true } } : { skipped: 'gone' }
+  }
   if (step.kind === 'update') {
     if (!el) return { skipped: 'gone' }
     if (!Object.entries(step.after).every(([k, v]) => same(el[k], v))) return { skipped: 'changed' }
@@ -43,6 +45,7 @@ export function inverseOf(step, lookup, newId) {
     return { op }
   }
   if (step.kind === 'delete') {
+    if (el) return { skipped: 'changed' }
     const id = newId()
     return { op: { kind: 'create', element: { ...clone(step.element), id } }, alias: [step.id, id] }
   }

@@ -89,6 +89,17 @@ test('다른 사람이 지운 요소는 건너뛰고, 본문 되돌리기에는 
   assert.deepEqual(inverseOf(step, () => now, () => 'x').op, { kind: 'update', id: 'm', changes: { text: '옛 글' }, baseVersion: 4 })
 })
 
+test('만들기 되돌리기는 일반 삭제와 구분하고, 실패해서 요소가 남으면 다시 만들지 않는다', () => {
+  const element = { id: 'm', type: 'memo', text: '팀원이 편집한 메모', version: 2 }
+  const created = stepFor({ kind: 'create', element })
+  const { op } = inverseOf(created, () => element)
+  assert.deepEqual(op, { kind: 'delete', id: 'm', baseVersion: 2, undoCreate: true })
+
+  const deleted = stepFor(op, element)
+  assert.deepEqual(inverseOf(deleted, () => element, () => 'new'), { skipped: 'changed' })
+  assert.equal(inverseOf(deleted, () => undefined, () => 'new').op.kind, 'create')
+})
+
 test('새 조작을 하면 다시 실행할 것들은 사라지고, 기록은 정한 개수까지만 남는다', () => {
   const b = board()
   for (const id of ['a', 'b', 'c', 'd']) b.edit([{ kind: 'create', element: { id, type: 'rect' } }])

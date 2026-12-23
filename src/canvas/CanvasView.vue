@@ -69,7 +69,11 @@ function follow(items) {
 const list = computed(() => follow(saved.value.list))
 const els = computed(() => Object.fromEntries(list.value.map(el => [el.id, el])))
 // 요소를 바꾸는 유일한 길. 회의면 서버로 보내고, 아니면 바로 스토어에 넣는다.
-const commit = (op, opId) => (live ? live.commit(op, opId) : store.apply(op))
+const commit = (op, opId) => {
+  if (!live) return store.apply(op)
+  if (op.kind === 'delete' && lookup(op.id)?.type === 'arrow') op = { ...op, deletesArrow: true }
+  live.commit(op, opId)
+}
 // 새로 만든 요소가 서버 ID를 받으면 임시 ID를 서버 ID로 바꿔 읽는다.
 const rid = id => (live && id != null ? live.resolveId(id) : id)
 
@@ -95,10 +99,11 @@ function edit(op, opId) {
   record(op)
   commit(op, opId)
 }
-// 도형을 지우기 전에 붙은 화살표를 그 자리에 두고 연결을 끊는다. 지우기에 딸린 일이라 되돌리기에는 따로 남기지 않는다.
+// 로컬 보드에서만 연결을 끊는다. 회의에서는 서버가 삭제와 함께 처리한다.
 function detach(ids) {
   for (const c of detachChanges(list.value, ids)) commit({ kind: 'update', ...c })
 }
+const arrowsFirst = (a, b) => Number(lookup(b)?.type === 'arrow') - Number(lookup(a)?.type === 'arrow')
 // 새 요소는 늘 맨 앞에 만든다.
 const onTop = element => ({ ...element, z: topZ(list.value) })
 const create = element => edit({ kind: 'create', element: onTop(element) })
@@ -110,15 +115,19 @@ function showUndoNotice(text) {
   undoNoticeTimer = setTimeout(() => (undoNotice.value = ''), 3200)
 }
 function undoRedo(direction) {
+  if (live && !live.canUndoRedo()) return
   const taken = undoHistory.take(direction, lookup, newId)
   if (!taken) return
   // 본문과 삭제는 서버가 버전을 확인한다. 아직 저장 중인 요소가 있으면 잠시 뒤에 다시 하게 한다.
   const versioned = taken.ops.filter(op => op.kind === 'delete' || (op.kind === 'update' && op.baseVersion != null))
   if (live && !versioned.every(op => live.canEditVersioned(op.id))) return undoHistory.giveBack(direction, taken.entry)
+  const deletes = taken.ops.filter(op => op.kind === 'delete')
+  if (!live) detach(deletes.map(op => rid(op.id)))
+  // 화살표도 함께 지울 때 연결된 도형이 먼저 지워지면 화살표 버전이 바뀐다.
+  deletes.sort((a, b) => arrowsFirst(a.id, b.id))
   const opposite = []
-  for (const op of taken.ops) {
+  for (const op of [...deletes, ...taken.ops.filter(op => op.kind !== 'delete')]) {
     const step = stepFor(op, op.kind === 'create' ? null : lookup(op.id))
-    if (op.kind === 'delete') detach(taken.ops.filter(o => o.kind === 'delete').map(o => rid(o.id)))
     commit(op)
     if (step) opposite.push(step)
   }
@@ -745,11 +754,11 @@ function erase(id, ids = [id]) {
   const el = els.value[id]
   if (!el || (live && !live.canEditVersioned(id))) return
   sel.value = sel.value.filter(x => rid(x) !== id)
-  detach([id].concat(ids.filter(x => x !== id)))
+  if (!live) detach([id].concat(ids.filter(x => x !== id)))
   edit({ kind: 'delete', id, baseVersion: el.version })
 }
 
-const eraseAll = ids => ids.forEach(id => erase(id, ids))
+const eraseAll = ids => (live ? [...ids].sort(arrowsFirst) : ids).forEach(id => erase(id, ids))
 
 function onDoubleClick(e) {
   if (past.value || tool.value !== 'select') return
