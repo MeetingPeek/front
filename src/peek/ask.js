@@ -4,7 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { useAuthStore } from '../auth/store.js'
 import { ApiError } from '../http.js'
-import { askMeeting } from './api.js'
+import { askMeeting, routePeekInput } from './api.js'
 import { usePeek } from './store.js'
 
 export const QUESTION_MAX = 500
@@ -59,6 +59,54 @@ export function toBoardPlan(text, { hasDrafts = false, hasRecentCommit = false, 
   }
   if (hasRecentCommit && UNDO.test(words) && JUST_PUT.test(words)) return true
   return DRAW.test(words) && (TO_BOARD.test(words) || (here && !/회의록|캐치업/.test(words)))
+}
+
+// --- 입력창 라우터 (ai docs/peek-route.md) ---
+// 확실한 말은 여기서 바로 고르고, 애매한 말만 서버의 가벼운 분류기에 묻는다. 서버가 답하지 못하면 규칙으로 고른다.
+const TARGETS = ['board-plan', 'catch-up', 'decisions', 'minutes', 'lost-ideas', 'ask']
+const FEATURE = /보드|캔버스|회의록|할\s?일|캐치업|못\s?본|놓[친쳤]|자리\s?비|비운|결정|이슈|미해결|정해진|버[린렸려]|지[운웠워]|삭제|없[앤애앴]|취소|되돌|정리|요약/
+
+export const fallbackRoute = (text, state) => (toBoardPlan(text, state) ? 'board-plan' : commandView(text) ?? 'ask')
+
+// 확실하면 보낼 곳, 애매하면 null
+export function fastRoute(text, state = {}) {
+  if (toBoardPlan(text, state)) return 'board-plan'
+  const command = commandView(text)
+  // "캐치업을 캔버스에 보여줘"처럼 보드까지 말하면 어느 쪽인지 확실하지 않다.
+  if (command) return /보드|캔버스/.test(text) ? null : command
+  if (FEATURE.test(text)) return null
+  const words = text.trim().replace(POLITE, '줘')
+  if (asksInfo(words)) return 'ask'
+  // 기능 이름 없이 시키는 말("한눈에 그려줘")과, 초안을 두고 하는 말("담당자도 같이")도 애매하다.
+  return state.hasDrafts || REQUEST.test(words) ? null : 'ask'
+}
+
+// 서버는 5초 안에 답하기로 했다. 연결이 멈춰도 입력창이 오래 잠기지 않게 조금 더 기다렸다가 끊는다.
+export const ROUTE_TIMEOUT = 6000
+
+// 보낼 곳을 정한다. 회의를 떠났거나(signal) 로그인이 만료됐으면 null이고, 그 밖의 실패는 조용히 규칙으로 고른다.
+export async function routeInput(token, meetingId, text, state, { signal, onExpired, timeout = ROUTE_TIMEOUT } = {}) {
+  const fast = fastRoute(text, state)
+  if (fast) return fast
+  const request = new AbortController()
+  const stop = () => request.abort()
+  signal?.addEventListener('abort', stop)
+  const timer = setTimeout(stop, timeout)
+  try {
+    const answer = await routePeekInput(token, meetingId, { text, ...state, signal: request.signal })
+    if (signal?.aborted) return null
+    return TARGETS.includes(answer?.target) ? answer.target : fallbackRoute(text, state)
+  } catch (error) {
+    if (signal?.aborted) return null
+    if (error?.status === 401) {
+      onExpired?.()
+      return null
+    }
+    return fallbackRoute(text, state)
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', stop)
+  }
 }
 
 // 요소를 우클릭해 물을 때 대화에 보일 질문
