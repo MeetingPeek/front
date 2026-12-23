@@ -42,8 +42,8 @@ const responseError = (res, data) =>
   new ApiError(res.status, data?.code ?? 'UNKNOWN_ERROR', data?.message ?? '잠시 후 다시 시도해 주세요.')
 
 // headers와 credentials는 로그인과 다른 신분으로 부르는 에이전트 전용 API(agent/api.js)가 씁니다.
-export async function request(path, { method = 'GET', body, token, headers, credentials } = {}) {
-  const res = await send(path, { method, body, token, headers, credentials })
+export async function request(path, { method = 'GET', body, token, headers, credentials, signal } = {}) {
+  const res = await send(path, { method, body, token, headers, credentials, signal })
   if (res.status === 204) return null
   const data = await res.json().catch(() => null)
   if (!res.ok) throw responseError(res, data)

@@ -3,7 +3,9 @@
 // 화면이 받는 props: meetingId, timeOf(at) → 화면에 쓰는 시각
 // 화면이 보내는 이벤트: busy(Boolean) 답을 준비하는 중이면 피크가 읽는 표정을 짓는다
 // 근거 목록은 PeekSources.vue, 대기와 실패는 PeekStatus.vue를 함께 쓴다.
+// hidden: 메뉴에는 넣지 않는다(아래 입력창이나 보드 메뉴에서 연다)
 // icon: 24x24 선 그림의 path, note(peek): 메뉴에서 제목 아래에 보일 설명
+import AskView from './AskView.vue'
 import CatchUpView from './CatchUpView.vue'
 import MeetingSummaryView from './MeetingSummaryView.vue'
 
@@ -32,4 +34,5 @@ export const VIEWS = [
     component: MeetingSummaryView,
     props: { mode: 'minutes' },
   },
+  { id: 'ask', title: '질문', hidden: true, component: AskView },
 ]

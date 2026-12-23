@@ -25,6 +25,7 @@ import ProofreadControl from '../ai/ProofreadControl.vue'
 import ReplayTimeline from '../replay/ReplayTimeline.vue'
 import PeekDock from '../peek/PeekDock.vue'
 import { usePeek } from '../peek/store.js'
+import { elementNumber, useAsk, whyQuestion } from '../peek/ask.js'
 import { timeReader } from '../replay/time.js'
 import { describer, historyOf, restoredElement, useMeetingReplay } from '../replay/meetingReplay.js'
 import './canvas.css'
@@ -891,6 +892,16 @@ function seekHistory(seq) {
   menu.value = null
   replay.open(seq)
 }
+// 이 요소가 바뀐 이유를 피크에게 묻는다. 서버 번호를 받기 전(저장 중)에는 물을 수 없다.
+const whyId = () => elementNumber(rid(menu.value.ids[0]))
+function askWhy() {
+  const id = whyId()
+  const el = els.value[String(id)]
+  menu.value = null
+  if (id === null || !el) return
+  void useAsk(props.meetingId).why(id, whyQuestion(el))
+  peek.show('ask')
+}
 function deleteFromMenu() {
   const { ids } = menu.value
   menu.value = null
@@ -1085,6 +1096,10 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
               <button v-if="menu.ids.length === 1" type="button" role="menuitem" @click="showHistory">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9z" /></svg>
                 변경 이력 보기
+              </button>
+              <button v-if="menu.ids.length === 1" type="button" role="menuitem" :disabled="whyId() === null" @click="askWhy">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" /></svg>
+                왜 이렇게 됐어?
               </button>
               <button type="button" role="menuitem" @click="moveLayer('front')">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M12 20V9M7 14l5-5 5 5" /></svg>

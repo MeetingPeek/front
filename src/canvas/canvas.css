@@ -139,6 +139,7 @@ textarea.editor.text{font-weight:800;background:rgb(255 255 255/.7)}
 .el-pop p{margin:0;padding:6px 8px;color:var(--muted)}
 .canvas-page .el-pop button{justify-content:flex-start;gap:8px;padding:6px 8px;border-radius:8px;font-weight:600;text-align:left}
 .canvas-page .el-pop button:hover{background:#fff0ae;transform:none}
+.canvas-page .el-pop button:disabled{opacity:.45;cursor:default;background:none}
 .el-pop time{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:500}
 .el-pop .who{white-space:nowrap}.el-pop .grow{flex:1;white-space:nowrap}
 .el-pop .danger{color:#c62f3a}

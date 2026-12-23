@@ -15,3 +15,8 @@ export const streamCatchUp = (token, meetingId, { afterSeq, signal }) =>
 
 export const getMeetingSummary = (token, meetingId) =>
   request(path(meetingId, 'summary'), { method: 'POST', token })
+
+// 회의 질문 답변. elementId가 있으면 그 보드 요소가 바뀐 이유를 찾는다.
+// 응답: { answer, status: ANSWERED | NOT_FOUND | HISTORY_ONLY | EMPTY, untilSeq, limited, sources: [{ seq, messageId, kind, time, actor, label }] }
+export const askMeeting = (token, meetingId, { question, elementId = null, signal }) =>
+  request(path(meetingId, 'ask'), { method: 'POST', token, body: { question, elementId }, signal })
