@@ -1,7 +1,7 @@
 <script setup>
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { useMeetingReplay } from '../replay/meetingReplay.js'
-import { summaryText, useMeetingSummary } from './meetingSummary.js'
+import { summaryText, taskSummary, useMeetingSummary } from './meetingSummary.js'
 import { usePeek } from './store.js'
 import PeekSources from './PeekSources.vue'
 import PeekStatus from './PeekStatus.vue'
@@ -23,7 +23,30 @@ const draft = computed(() => summary.drafts?.[props.mode])
 const notes = computed(() => draft.value ? [
   { id: 'DECISION', title: '결정 사항', items: draft.value.decisions },
   { id: 'OPEN', title: '미해결 이슈', items: draft.value.issues },
-] : [])
+].filter(group => group.items.length) : [])
+const editing = ref(false)
+const canEdit = computed(() => notes.value.length > 0)
+const groups = computed(() => {
+  const result = summary.result
+  if (!result) return []
+  const rows = []
+  if (minutes.value && result.conclusion) {
+    rows.push({ id: 'conclusion', title: '한 줄 결론', items: [result.conclusion] })
+  }
+  if (!editing.value) {
+    for (const group of notes.value) {
+      const items = group.items.filter(item => item.selected && item.summary.trim())
+      if (items.length) rows.push({ ...group, items })
+    }
+  }
+  if (minutes.value && result.tasks.length) {
+    rows.push({
+      id: 'tasks', title: '할 일',
+      items: result.tasks.map(task => ({ ...task, summary: taskSummary(task) })),
+    })
+  }
+  return rows
+})
 const text = computed(() => summary.result ? summaryText({ ...summary.result, ...draft.value }, minutes.value) : '')
 const stale = computed(() => summary.result && replay.total > summary.result.untilSeq)
 const previewing = ref(false)
@@ -35,6 +58,7 @@ let active = true
 
 watch(() => summary.loading, value => emit('busy', value), { immediate: true })
 watch([text, () => replay.active], clearPreview)
+void summary.show()
 onBeforeUnmount(() => {
   active = false
   clearPreview()
@@ -48,6 +72,7 @@ function clearPreview() {
 
 function run() {
   feedback.value = error.value = ''
+  editing.value = false
   clearPreview()
   return summary.run()
 }
@@ -115,41 +140,32 @@ async function copy() {
 
 <template>
   <div class="peek-summary">
-    <PeekStatus :loading="summary.loading" :error="summary.error" waiting="회의의 결정과 할 일을 정리하고 있어요…" @retry="run" />
-    <button v-if="!summary.result && !summary.loading && !summary.error" type="button" class="peek-action" @click="run">
-      {{ minutes ? '회의록 만들기' : '결정과 이슈 정리하기' }}
-    </button>
     <template v-if="summary.result && !summary.loading">
-      <p v-if="stale" class="peek-guide">정리 후 추가된 회의 기록이 있어요.</p>
       <p v-if="summary.result.limited" class="peek-guide">기록이 많아 최근 대화와 주요 안건을 중심으로 정리했어요.</p>
-      <template v-if="minutes">
-        <PeekSources v-if="summary.result.conclusion" :meeting-id="meetingId" :time-of="timeOf"
-          :groups="[{ id: 'conclusion', title: '한 줄 결론', items: [summary.result.conclusion] }]" />
-        <template v-if="summary.result.participants.length">
-          <h4>기록에 참여한 사람</h4>
-          <p class="peek-guide">{{ summary.result.participants.map(person => person.name).join(', ') }}</p>
-        </template>
+      <template v-if="groups.length">
+        <p class="peek-guide">누르면 그때의 대화와 보드로 이동해요.</p>
+        <PeekSources :meeting-id="meetingId" :groups="groups" :time-of="timeOf" />
       </template>
-      <section v-for="group in notes" :key="group.id">
-        <h4 :data-kind="group.id">{{ group.title }}</h4>
-        <p v-if="!group.items.length" class="peek-guide">회의 기록에서 찾지 못했어요.</p>
-        <div v-for="(item, i) in group.items" :key="i" class="peek-note">
-          <label class="peek-check">
-            <input v-model="item.selected" type="checkbox" :aria-label="`${group.title} ${i + 1} 포함`">
-          </label>
-          <textarea v-model="item.summary" rows="2" maxlength="240" :aria-label="`${group.title} ${i + 1} 내용`" />
-          <button type="button" class="peek-outline" @click="openSources(item)">근거</button>
-        </div>
-      </section>
-      <section v-if="minutes">
-        <h4>할 일</h4>
-        <p v-if="!summary.result.tasks.length" class="peek-guide">회의 기록에서 찾지 못했어요.</p>
-        <div v-for="(item, i) in summary.result.tasks" :key="i" class="peek-task">
-          <b>{{ item.assignee?.name ?? '담당 미정' }}</b>
-          <p>{{ item.summary }}</p>
-          <button type="button" class="peek-outline" @click="openSources(item)">근거</button>
-        </div>
-      </section>
+      <div v-else-if="!editing" class="peek-none" role="status">
+        <h3>표시할 정리 내용이 없어요</h3>
+        <p>{{ canEdit ? '내용 편집에서 표시할 항목을 선택할 수 있어요.' : '회의 기록에 정리할 결정이나 이슈가 아직 없어요.' }}</p>
+      </div>
+      <template v-if="minutes && summary.result.participants.length">
+        <h4>기록에 참여한 사람</h4>
+        <p class="peek-guide">{{ summary.result.participants.map(person => person.name).join(', ') }}</p>
+      </template>
+      <template v-if="editing">
+        <section v-for="group in notes" :key="group.id">
+          <h4 :data-kind="group.id">{{ group.title }}</h4>
+          <div v-for="(item, i) in group.items" :key="i" class="peek-note">
+            <label class="peek-check">
+              <input v-model="item.selected" type="checkbox" :aria-label="`${group.title} ${i + 1} 포함`">
+            </label>
+            <textarea v-model="item.summary" rows="2" maxlength="240" :aria-label="`${group.title} ${i + 1} 내용`" />
+            <button type="button" class="peek-outline" @click="openSources(item)">근거</button>
+          </div>
+        </section>
+      </template>
       <div v-if="previewing" class="peek-preview">
         <p class="peek-guide">점선 메모는 나에게만 보여요.</p>
         <button type="button" class="peek-action" @click="addMemo">메모 추가</button>
@@ -160,7 +176,12 @@ async function copy() {
       <p v-if="error" class="peek-share-error" role="alert">{{ error }}</p>
       <p v-if="feedback" class="peek-guide" role="status">{{ feedback }}</p>
       <div class="peek-summary-actions">
-        <button v-if="!summary.error" type="button" class="peek-outline" :disabled="sharing || saving" @click="run">다시 정리</button>
+        <button v-if="canEdit" type="button" class="peek-outline" @click="editing = !editing">
+          {{ editing ? '편집 완료' : '내용 편집' }}
+        </button>
+        <button v-if="!summary.error" type="button" class="peek-outline" :disabled="sharing || saving" @click="run">
+          {{ stale ? '그 뒤 내용까지 다시 정리' : '다시 정리' }}
+        </button>
         <template v-if="minutes">
           <button type="button" class="peek-outline" :disabled="!text" @click="copy">회의록 복사</button>
           <button type="button" class="peek-action" :disabled="!text || text.length > 20_000 || saving || text === saved" @click="saveMinutes">
@@ -178,5 +199,6 @@ async function copy() {
         </button>
       </div>
     </template>
+    <PeekStatus :loading="summary.loading" :error="summary.error" @retry="run" />
   </div>
 </template>

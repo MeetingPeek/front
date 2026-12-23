@@ -8,6 +8,7 @@ const { useMeetingReplay } = await import('../src/replay/meetingReplay.js')
 const { ApiError, streamRequest } = await import('../src/http.js')
 const { SAVE_DELAY, SAVE_WAIT, seenSaved, tourEntries, usePeek } = await import('../src/peek/store.js')
 const { groupItems, useCatchUp } = await import('../src/peek/catchUp.js')
+const { useMeetingSummary } = await import('../src/peek/meetingSummary.js')
 
 const chat = (seq, who) => ({ seq, type: 'CHAT', who, el: null, payload: { messageId: seq, content: '말 ' + seq }, at: '2026-12-22T09:00:00Z' })
 const EVENTS = [chat(1, 8), chat(2, 5), chat(3, 8), chat(4, 5), chat(5, 8)]
@@ -66,6 +67,29 @@ test('시작 전 JSON 오류, 중간 error 이벤트, SSE가 아닌 응답은 Ap
   await assert.rejects(collect(json({ code: 'AI_TIMEOUT', message: '초과' }, 504)), e => e instanceof ApiError && e.status === 504 && e.code === 'AI_TIMEOUT')
   await assert.rejects(collect(sse(frame('error', { code: 'AI_UNAVAILABLE', message: '실패' }))), e => e instanceof ApiError && e.code === 'AI_UNAVAILABLE')
   await assert.rejects(collect(json({})), ApiError)
+})
+
+test('결정·회의록 화면을 열면 정리를 요청하고, 다시 열 때 편집 중인 초안을 유지한다', async () => {
+  setup()
+  const summary = useMeetingSummary(7)
+  let calls = 0
+  globalThis.fetch = async (url, options) => {
+    assert.equal(new URL(url).pathname, '/api/meetings/7/summary')
+    assert.equal(options.method, 'POST')
+    calls += 1
+    return json({ decisions: [item('DECISION', '배포 결정', 1)], issues: [] })
+  }
+
+  const initial = summary.show()
+  assert.equal(summary.loading, true)
+  await Promise.all([initial, summary.show()])
+  assert.equal(calls, 1)
+
+  summary.drafts.decisions.decisions[0].summary = '수정한 배포 결정'
+  await summary.show()
+  assert.equal(calls, 1)
+  assert.equal(summary.drafts.decisions.decisions[0].summary, '수정한 배포 결정')
+  assert.equal(summary.drafts.minutes.decisions[0].summary, '배포 결정')
 })
 
 test('못 본 변경은 들어온 순간까지, 내 변경을 빼고 센다', async () => {

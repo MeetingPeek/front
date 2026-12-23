@@ -43,6 +43,11 @@ export const useMeetingSummary = meetingId => defineStore('peek:summary:' + meet
     }
   }
 
+  // 화면을 다시 열거나 근거를 보고 돌아올 때 작성 중인 초안을 그대로 보여 준다.
+  function show() {
+    if (!result.value && !error.value) return run()
+  }
+
   function prepareMinutes() {
     const { decisions, issues } = drafts.value.decisions
     drafts.value.minutes = {
@@ -52,8 +57,10 @@ export const useMeetingSummary = meetingId => defineStore('peek:summary:' + meet
     peek.show('minutes')
   }
 
-  return { result, drafts, loading, error, run, prepareMinutes }
+  return { result, drafts, loading, error, show, run, prepareMinutes }
 })()
+
+export const taskSummary = task => (task.assignee?.name ?? '담당 미정') + ' · ' + task.summary.trim()
 
 export function summaryText(result, minutes) {
   const rows = (title, items, format = item => item.summary.trim()) => {
@@ -65,7 +72,7 @@ export function summaryText(result, minutes) {
     rows('결정 사항', result.decisions),
     rows('미해결 이슈', result.issues),
   ]
-  const tasks = rows('할 일', result.tasks, item => (item.assignee?.name ?? '담당 미정') + ' · ' + item.summary.trim())
+  const tasks = rows('할 일', result.tasks, taskSummary)
   if (minutes && !result.conclusion?.summary && !notes.some(Boolean) && !tasks) return ''
   const sections = minutes ? [
     result.conclusion?.summary,
