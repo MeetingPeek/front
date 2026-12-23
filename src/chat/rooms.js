@@ -1,7 +1,10 @@
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { useAuthStore } from '../auth/store.js'
 import { listRooms } from './api.js'
+
+const sortRooms = rooms => [...rooms].sort((a, b) =>
+  (b.lastMessageId ?? 0) - (a.lastMessageId ?? 0) || b.chatroomId - a.chatroomId)
 
 // 내 워크스페이스 목록. 왼쪽 줄(AppShell)과 워크스페이스 화면이 같은 목록을 씁니다.
 // 같은 알림에 두 곳이 동시에 다시 불러도 요청은 한 번만 나갑니다.
@@ -9,6 +12,7 @@ export const useRoomStore = defineStore('rooms', () => {
   const auth = useAuthStore()
   const rooms = ref([])
   const loaded = ref(false)
+  const latestMessages = new Map()
   let pending = null
   let version = 0
 
@@ -19,7 +23,12 @@ export const useRoomStore = defineStore('rooms', () => {
     pending = listRooms(token)
       .then(list => {
         if (current === version && token === auth.token) {
-          rooms.value = list
+          rooms.value = sortRooms(list.map(room => {
+            const latest = latestMessages.get(room.chatroomId)
+            if (latest > (room.lastMessageId ?? 0)) return { ...room, lastMessageId: latest }
+            latestMessages.delete(room.chatroomId)
+            return room
+          }))
           loaded.value = true
         }
         return rooms.value
@@ -30,24 +39,36 @@ export const useRoomStore = defineStore('rooms', () => {
     return pending
   }
 
-  // 방금 만든 워크스페이스를 목록 맨 앞에 넣습니다.
   function add(room) {
-    rooms.value = [room, ...rooms.value.filter(item => item.chatroomId !== room.chatroomId)]
+    const latest = latestMessages.get(room.chatroomId)
+    const entry = latest > (room.lastMessageId ?? 0) ? { ...room, lastMessageId: latest } : room
+    rooms.value = sortRooms([entry, ...rooms.value.filter(item => item.chatroomId !== room.chatroomId)])
+  }
+
+  function recordMessage(chatroomId, messageId) {
+    const room = rooms.value.find(item => item.chatroomId === chatroomId)
+    if (messageId <= Math.max(room?.lastMessageId ?? 0, latestMessages.get(chatroomId) ?? 0)) return
+    latestMessages.set(chatroomId, messageId)
+    if (room) add(room)
   }
 
   function remove(roomId) {
     // 나가기나 삭제가 완료되기 전 요청한 목록이 방을 다시 표시하지 않게 합니다.
     version++
     pending = null
+    latestMessages.delete(roomId)
     rooms.value = rooms.value.filter(item => item.chatroomId !== roomId)
   }
 
   function reset() {
     version++
     pending = null
+    latestMessages.clear()
     rooms.value = []
     loaded.value = false
   }
 
-  return { rooms, loaded, load, add, remove, reset }
+  watch(() => auth.token, reset, { flush: 'sync' })
+
+  return { rooms, loaded, load, add, remove, reset, recordMessage }
 })
