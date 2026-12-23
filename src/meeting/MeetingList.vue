@@ -24,6 +24,8 @@ const selected = ref(null)
 const title = ref('')
 const submitError = ref('')
 const busy = ref(false)
+const minutesDialog = ref(null)
+const minutesMeeting = ref(null)
 let active = true
 
 const labels = { create: '새 회의', rename: '회의 제목 수정', delete: '회의 삭제' }
@@ -65,6 +67,12 @@ async function openDialog(kind, meeting = null) {
   submitError.value = ''
   await nextTick()
   if (active) dialog.value.showModal()
+}
+
+async function openMinutes(meeting) {
+  minutesMeeting.value = meeting
+  await nextTick()
+  if (active) minutesDialog.value.showModal()
 }
 
 async function submit() {
@@ -117,7 +125,7 @@ onBeforeUnmount(() => { active = false })
     </div>
     <ul v-else class="meeting-rows">
       <li v-for="meeting in meetings" :key="meeting.meetingId">
-        <!-- 제목 링크가 줄 전체를 덮는다(meeting.css). 못 본 변경과 수정·삭제 버튼만 그 위에서 따로 눌린다. -->
+        <!-- 제목 링크가 줄 전체를 덮고, 나머지 버튼은 링크 위에서 각각 눌린다. -->
         <div class="meeting-row-main">
           <RouterLink :to="meetingLocation(meeting.meetingId)" class="meeting-row-link">
             <ChatIcon name="board" />
@@ -127,10 +135,12 @@ onBeforeUnmount(() => { active = false })
             :aria-label="`${meeting.title}, 못 본 변경 ${meeting.unreadCount}개, 들어가서 캐치업 보기`" title="들어가서 캐치업 보기">
             못 본 변경 <b>{{ unreadText(meeting.unreadCount) }}</b>
           </RouterLink>
-          <small class="meeting-row-meta">
+          <div class="meeting-row-meta">
+            <button v-if="meeting.minutes" type="button" class="chat-outline meeting-minutes-button"
+              :aria-label="meeting.title + ' 회의록 보기'" @click="openMinutes(meeting)">회의록</button>
             <span v-if="meeting.creatorNickname">{{ meeting.creatorNickname }}</span>
             <time :datetime="meeting.updatedAt">{{ updatedFormat.format(new Date(meeting.updatedAt)) }}</time>
-          </small>
+          </div>
         </div>
         <div v-if="isWorkspaceOwner || meeting.creatorId === userId" class="meeting-row-actions">
           <button type="button" class="chat-quiet" :aria-label="meeting.title + ' 제목 수정'"
@@ -140,6 +150,14 @@ onBeforeUnmount(() => { active = false })
         </div>
       </li>
     </ul>
+
+    <dialog ref="minutesDialog" class="chat-dialog meeting-minutes-dialog" aria-labelledby="meeting-minutes-heading">
+      <h2 id="meeting-minutes-heading">{{ minutesMeeting?.title }} 회의록</h2>
+      <p class="meeting-minutes-content">{{ minutesMeeting?.minutes }}</p>
+      <div class="dialog-actions">
+        <button type="button" class="chat-outline" autofocus @click="minutesDialog.close()">닫기</button>
+      </div>
+    </dialog>
 
     <dialog ref="dialog" class="chat-dialog" aria-labelledby="meeting-dialog-heading"
       @cancel="busy && $event.preventDefault()">

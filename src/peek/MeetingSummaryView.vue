@@ -17,6 +17,7 @@ const peek = usePeek(props.meetingId)
 const replay = useMeetingReplay(props.meetingId)
 const shareText = inject('shareMeetingText')
 const memo = inject('peekMemo')
+const { saved, save } = inject('meetingMinutes')
 const minutes = computed(() => props.mode === 'minutes')
 const draft = computed(() => summary.drafts?.[props.mode])
 const notes = computed(() => draft.value ? [
@@ -27,6 +28,7 @@ const text = computed(() => summary.result ? summaryText({ ...summary.result, ..
 const stale = computed(() => summary.result && replay.total > summary.result.untilSeq)
 const previewing = ref(false)
 const sharing = ref(false)
+const saving = ref(false)
 const feedback = ref('')
 const error = ref('')
 let active = true
@@ -84,6 +86,22 @@ async function share() {
   }
 }
 
+async function saveMinutes() {
+  if (!text.value || text.value.length > 20_000 || saving.value) return
+  const content = text.value
+  error.value = feedback.value = ''
+  saving.value = true
+  try {
+    await save(content)
+    if (active) feedback.value = '회의록을 저장했어요. 회의 목록에서도 볼 수 있어요.'
+  } catch (failure) {
+    if (failure.status === 401) peek.expired = true
+    else if (active) error.value = failure.message
+  } finally {
+    saving.value = false
+  }
+}
+
 async function copy() {
   error.value = feedback.value = ''
   try {
@@ -138,14 +156,23 @@ async function copy() {
         <button type="button" class="peek-outline" @click="clearPreview">취소</button>
       </div>
       <p v-if="text.length > 4000" class="peek-guide">채팅에는 4,000자까지 올릴 수 있어요.</p>
+      <p v-if="minutes && text.length > 20_000" class="peek-guide">회의록은 20,000자까지 저장할 수 있어요.</p>
       <p v-if="error" class="peek-share-error" role="alert">{{ error }}</p>
       <p v-if="feedback" class="peek-guide" role="status">{{ feedback }}</p>
       <div class="peek-summary-actions">
-        <button v-if="!summary.error" type="button" class="peek-outline" :disabled="sharing" @click="run">다시 정리</button>
-        <button v-if="minutes" type="button" class="peek-outline" :disabled="!text" @click="copy">회의록 복사</button>
-        <button v-else type="button" class="peek-outline" :disabled="!text || replay.active || previewing" @click="preview">
-          보드에 메모로
-        </button>
+        <button v-if="!summary.error" type="button" class="peek-outline" :disabled="sharing || saving" @click="run">다시 정리</button>
+        <template v-if="minutes">
+          <button type="button" class="peek-outline" :disabled="!text" @click="copy">회의록 복사</button>
+          <button type="button" class="peek-action" :disabled="!text || text.length > 20_000 || saving || text === saved" @click="saveMinutes">
+            {{ saving ? '저장 중…' : text && text === saved ? '저장됨' : saved ? '다시 저장' : '회의록 저장' }}
+          </button>
+        </template>
+        <template v-else>
+          <button type="button" class="peek-outline" :disabled="!text || replay.active || previewing" @click="preview">
+            보드에 메모로
+          </button>
+          <button type="button" class="peek-outline" :disabled="sharing" @click="summary.prepareMinutes">회의록 만들기</button>
+        </template>
         <button type="button" class="peek-action" :disabled="!text || text.length > 4000 || sharing" @click="share">
           {{ sharing ? '올리는 중…' : '채팅에 올리기' }}
         </button>

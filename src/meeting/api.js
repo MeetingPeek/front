@@ -17,6 +17,9 @@ export const renameMeeting = (token, roomId, meetingId, title) => request(resour
   token, method: 'PATCH', body: { title },
 })
 
+export const saveMeetingMinutes = (token, roomId, meetingId, content) =>
+  request(resource(roomId, meetingId) + '/minutes', { token, method: 'PUT', body: { content } })
+
 export const deleteMeeting = (token, roomId, meetingId) => request(resource(roomId, meetingId), {
   token, method: 'DELETE',
 })

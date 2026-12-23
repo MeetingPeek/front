@@ -21,7 +21,7 @@
 .meeting-row-link { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
 .meeting-row-link::after { content: ''; position: absolute; inset: 0; }
 .meeting-row-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 700; }
-.meeting-row-meta { display: flex; gap: 8px; flex: none; color: var(--muted); white-space: nowrap; }
+.meeting-row-meta { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; color: var(--muted); font-size: .8333em; white-space: nowrap; }
 .meeting-row-meta span { max-width: 100px; overflow: hidden; text-overflow: ellipsis; }
 .meeting-row-meta span::after { content: ' ·'; }
 /* 못 본 변경: prototype-site의 .missed.small과 같다. 제목과 만든 사람 사이, 오른쪽에 둔다. */
@@ -31,6 +31,9 @@
 .meeting-row-actions { position: relative; z-index: 1; display: flex; flex: none; gap: 2px; }
 .meeting-row-actions .chat-quiet { min-width: 34px; min-height: 34px; padding: 5px; }
 .meeting-row-actions .chat-icon { width: 18px; height: 18px; }
+.chat-app .meeting-minutes-button { position: relative; z-index: 1; flex: none; padding: 4px 7px; font-size: 12px; white-space: nowrap; }
+.meeting-minutes-dialog { max-height: calc(100dvh - 32px); overflow: auto; }
+.meeting-minutes-content { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
 .meeting-delete-icon:hover { color: var(--danger-ink); }
 
 .meeting-list-empty, .meeting-board-status {
