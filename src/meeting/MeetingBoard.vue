@@ -150,9 +150,9 @@ onBeforeUnmount(() => {
       <button v-if="error.status !== 404" type="button" class="chat-outline" @click="load">다시 불러오기</button>
     </div>
     <section v-else-if="meeting" class="workspace-canvas" aria-label="캔버스">
-      <CanvasView :workspace-id="roomId" :meeting-id="meeting.meetingId" :user-id="userId" :members="members" :mini="tab === 'chat'" />
-      <!-- 채팅 탭 위의 작은 보드: 메시지를 누르면 당시 보드가 여기 보이고, 누르면 보드 탭으로 간다. -->
-      <button v-if="tab === 'chat'" type="button" class="mini-board-open" aria-label="보드 크게 보기" @click="pick('board')" />
+      <CanvasView :workspace-id="roomId" :meeting-id="meeting.meetingId" :user-id="userId" :members="members" :mini="tab === 'chat' || tab === 'peek'" />
+      <!-- 채팅 탭과 피크 탭 위의 작은 보드: 메시지를 누르면 당시 보드가 여기 보이고, 누르면 보드 탭으로 간다. -->
+      <button v-if="tab === 'chat' || tab === 'peek'" type="button" class="mini-board-open" aria-label="보드 크게 보기" @click="pick('board')" />
     </section>
   </section>
   <slot v-if="ready" name="chat" :meeting="meeting" :stowed="tab === 'board' || tab === 'peek'" />

@@ -149,3 +149,10 @@ test('두 손가락 확대도 배율 범위를 넘지 않고, 손가락이 겹�
   assert.equal(pinch(cam, near, far).z, ZOOM.max)
   assert.equal(pinch(cam, far, near).z, ZOOM.min)
 })
+
+test('작은 보드는 손으로 줄일 수 있는 한계보다 더 줄여서 큰 보드도 다 담는다', () => {
+  const box = { x: -2000, y: -1000, width: 6000, height: 3000 }
+  assert.equal(fitView(box, 390, 176).z, ZOOM.min)
+  const cam = fitView(box, 390, 176, {}, 1, 0.04)
+  assert.ok(cam.z < ZOOM.min && box.width * cam.z <= 390 && box.height * cam.z <= 176)
+})

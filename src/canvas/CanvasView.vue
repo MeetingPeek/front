@@ -48,7 +48,7 @@ const props = defineProps({
   meetingId: { type: Number, default: null },
   // 회의 멤버. 복기 타임라인과 변경 이력에 이름을 붙인다.
   members: { type: Array, default: () => [] },
-  // 휴대폰 채팅 탭 위의 작은 보드. 보드 전체가 들어오게 맞춰 보여 주기만 한다(조작은 덮은 버튼이 막는다).
+  // 휴대폰 채팅 탭과 피크 탭 위의 작은 보드. 보드 전체가 들어오게 맞춰 보여 주기만 한다(조작은 덮은 버튼이 막는다).
   mini: Boolean,
 })
 const auth = useAuthStore()
@@ -330,8 +330,17 @@ const onFullscreenChange = () => syncFullscreen()
 // 복기 바 숨기기. 처음에는 떠 있다.
 const tucked = ref(false)
 // 작은 보드는 보는 위치(cam)를 건드리지 않고 따로 맞춘다. 보드 탭으로 돌아가면 보던 자리 그대로다.
+// 큰 보드도 전체가 들어오도록 손으로 줄일 수 있는 한계(25%)보다 더 줄인다.
+// 피크가 넣기 전에 보여 주는 초안이나 메모가 있으면 그것만 크게 맞춘다.
+const MINI_ZOOM = 0.04
+const peekPreview = computed(() => {
+  if (past.value || !peek?.open) return null
+  if (previewMemo.value) return [previewMemo.value]
+  return boardPlan?.drafts.length ? boardPlan.drafts : null
+})
 const view = computed(() => (props.mini
-  ? fitView(contentBox(shown.value), size.value.width, size.value.height, { top: 12, right: 12, bottom: past.value ? 52 : 12, left: 12 })
+  ? fitView(contentBox(peekPreview.value ?? shown.value), size.value.width, size.value.height,
+    { top: peekPreview.value && !previewMemo.value ? 66 : 12, right: 12, bottom: past.value ? 52 : 12, left: 12 }, 1, MINI_ZOOM)
   : cam.value))
 const boardStyle = computed(() => ({
   transform: `translate(${view.value.x}px, ${view.value.y}px) scale(${view.value.z})`,
@@ -340,7 +349,8 @@ const boardStyle = computed(() => ({
 // 점 무늬도 보드와 같이 움직이고 커진다.
 const dotsStyle = computed(() => ({
   backgroundPosition: `${view.value.x}px ${view.value.y}px`,
-  backgroundSize: `${21 * view.value.z}px ${21 * view.value.z}px`,
+  // 작은 보드에서는 점이 뭉개지지 않게 간격을 그대로 둔다.
+  backgroundSize: props.mini ? '21px 21px' : `${21 * view.value.z}px ${21 * view.value.z}px`,
 }))
 // 파란 친구 자세 (프로토타입 pose()): 실시간이면 졸고, 과거면 회중시계, 넘기는 동안은 그쪽을 본다.
 const playing = ref(false)
