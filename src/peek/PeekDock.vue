@@ -1,11 +1,12 @@
 <script setup>
 // 회의 캔버스 왼쪽 아래 피크와 패널, 위쪽 근거 띠. 화면 내용은 views.js에 등록된 컴포넌트가 채운다.
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { agentName, josa } from '../agent/agents.js'
 import MeetingMascot from '../replay/MeetingMascot.vue'
 import { useMeetingReplay } from '../replay/meetingReplay.js'
-import { QUESTION_MAX, commandView, useAsk } from './ask.js'
+import { QUESTION_MAX, commandView, toBoardPlan, useAsk } from './ask.js'
+import { useBoardPlan } from './boardPlan.js'
 import PeekIcon from './PeekIcon.vue'
 import { usePeek } from './store.js'
 import { VIEWS } from './views.js'
@@ -21,6 +22,8 @@ const props = defineProps({
 })
 const peek = usePeek(props.meetingId)
 const ask = useAsk(props.meetingId)
+const plan = useBoardPlan(props.meetingId)
+const board = inject('peekBoard')
 const replay = useMeetingReplay(props.meetingId)
 const route = useRoute()
 const helper = ref(null)
@@ -28,6 +31,7 @@ const panel = ref(null)
 const busy = ref(false)
 const input = ref(null)
 const question = ref('')
+const waiting = computed(() => ask.loading || plan.loading)
 const menuViews = VIEWS.filter(view => !view.hidden)
 const current = computed(() => VIEWS.find(view => view.id === peek.view) ?? null)
 const face = computed(() => {
@@ -54,12 +58,20 @@ watch(() => [peek.open, peek.view], async ([open]) => {
   }
 }, { immediate: true }) // 회의 목록에서 캐치업을 바로 열고 들어올 수도 있다
 
-// 명확한 실행 명령이면 그 화면으로, 나머지는 모두 질문으로 보낸다.
+// 메뉴에서 보드에 정리를 고르면 바로 기본 초안을 만든다. 떠 있는 초안이 있으면 이어서 고친다.
+function openView(id) {
+  if (id === 'board-plan' && !plan.drafts.length) void plan.send('')
+  peek.show(id)
+}
+
+// 보드 초안에 하는 말과 명확한 실행 명령이면 그 화면으로, 나머지는 모두 질문으로 보낸다.
 function submit() {
   const text = question.value.trim()
-  if (!text || ask.loading) return
-  const view = commandView(text)
-  if (!view) void ask.ask(text)
+  if (!text || waiting.value) return
+  const toPlan = toBoardPlan(text, { hasDrafts: plan.drafts.length > 0, hasRecentCommit: plan.hasRecentCommit, view: peek.view })
+  const view = toPlan ? 'board-plan' : commandView(text)
+  if (toPlan) void plan.send(text)
+  else if (!view) void ask.ask(text)
   question.value = ''
   input.value?.focus()
   peek.show(view ?? 'ask')
@@ -77,8 +89,22 @@ function closeByKey() {
 function onPointerDown(e) {
   if (peek.open && !helper.value?.contains(e.target)) peek.close()
 }
-onMounted(() => document.addEventListener('pointerdown', onPointerDown))
-onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown))
+// 넣기와 되돌리기 결과는 잠시만 띄운다. 그 뒤에도 말이나 피크 화면에서 되돌릴 수 있다.
+const FEEDBACK_TIME = 10_000
+let feedbackTimer = null
+watch(() => plan.feedback, text => {
+  clearTimeout(feedbackTimer)
+  if (text) feedbackTimer = setTimeout(() => { plan.feedback = '' }, FEEDBACK_TIME)
+})
+onMounted(() => {
+  plan.attach(board)
+  document.addEventListener('pointerdown', onPointerDown)
+})
+onBeforeUnmount(() => {
+  plan.detach(board)
+  clearTimeout(feedbackTimer)
+  document.removeEventListener('pointerdown', onPointerDown)
+})
 </script>
 
 <template>
@@ -101,16 +127,16 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
           v-bind="current.props"
           @busy="value => (busy = value)" />
         <template v-else>
-          <button v-for="view in menuViews" :key="view.id" type="button" class="peek-menu" @click="peek.show(view.id)">
+          <button v-for="view in menuViews" :key="view.id" type="button" class="peek-menu" @click="openView(view.id)">
             <PeekIcon :d="view.icon" />
             <span><b>{{ view.title }}</b><small>{{ view.note(peek) }}</small></span>
           </button>
         </template>
       </div>
       <form class="peek-ask" @submit.prevent="submit">
-        <input ref="input" v-model="question" aria-label="피크에게 질문" placeholder="피크에게 물어보기" :maxlength="QUESTION_MAX"
+        <input ref="input" v-model="question" aria-label="피크에게 질문" :placeholder="plan.drafts.length ? '초안 고치기: 할 일은 표로 바꿔줘' : '피크에게 물어보기'" :maxlength="QUESTION_MAX"
           autocomplete="off" required @keydown.enter="onEnter">
-        <button type="submit" aria-label="물어보기" title="물어보기" :disabled="ask.loading"><PeekIcon d="M12 20V4m-7 7 7-7 7 7" /></button>
+        <button type="submit" aria-label="물어보기" title="물어보기" :disabled="waiting"><PeekIcon d="M12 20V4m-7 7 7-7 7 7" /></button>
       </form>
     </section>
   </div>
@@ -125,6 +151,19 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
       <button type="button" aria-label="다음 근거" title="다음 근거" :disabled="peek.tour.index === peek.tour.entries.length - 1" @click="peek.moveTour(1)"><PeekIcon d="m9 6 6 6-6 6" /></button>
     </template>
     <button type="button" class="peek-outline" @click="peek.backToList()">목록으로</button>
+  </div>
+  <div v-else-if="plan.drafts.length" class="peek-strip" role="status">
+    <span class="peek-strip-text">
+      <b>점선 초안은 아직 나만 보여요</b>
+      <small>{{ plan.feedback || '끌거나 말로 수정해 보세요' }}</small>
+    </span>
+    <button type="button" class="peek-outline" @click="plan.cancel()">취소</button>
+    <button type="button" class="peek-action" @click="plan.commit()">보드에 넣기 {{ plan.drafts.length }}</button>
+  </div>
+  <div v-else-if="plan.feedback" class="peek-strip" role="status">
+    <span class="peek-strip-text"><b>{{ plan.feedback }}</b></span>
+    <button v-if="plan.hasRecentCommit" type="button" class="peek-outline" @click="plan.undoLastCommit()">되돌리기</button>
+    <button type="button" aria-label="알림 닫기" title="닫기" @click="plan.feedback = ''"><PeekIcon d="M6 6l12 12M18 6 6 18" /></button>
   </div>
   <div v-else-if="fromCommon" class="peek-strip" role="status">
     <span class="peek-strip-text">

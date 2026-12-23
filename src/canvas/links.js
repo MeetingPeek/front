@@ -5,11 +5,12 @@
 // 그래서 도형을 옮길 때 화살표를 따로 저장하지 않고, 실시간 공유와 복기에서도 저절로 맞는다.
 // points는 붙지 않은 끝의 위치이자, 붙은 도형이 없어졌을 때 쓰는 마지막 위치다.
 import { arrowFromPoints } from './ops.js'
-import { canSnapTo } from './snap.js'
 
 export const LINKS = ['startLink', 'endLink']
 const round = v => Math.round(v * 10) / 10
 
+// 손으로 그릴 때는 도형에만 붙지만(snap.js), 피크가 넣은 화살표는 텍스트와 표에도 붙는다. 선 요소에는 붙지 않는다.
+const canFollow = el => el.type !== 'arrow' && el.type !== 'stroke'
 const linked = el => el.type === 'arrow' && Boolean(el.startLink || el.endLink)
 
 function geometry(el, start, end) {
@@ -26,7 +27,7 @@ export function followLinks(list) {
     const ends = [el.points[0], el.points.at(-1)].map(([px, py], i) => {
       const link = el[LINKS[i]]
       const target = link && byId.get(String(link.elementId))
-      if (!target || !canSnapTo(target)) return [el.x + px, el.y + py]
+      if (!target || !canFollow(target)) return [el.x + px, el.y + py]
       return [round(target.x + target.width * link.x), round(target.y + target.height * link.y)]
     })
     return { ...el, ...geometry(el, ...ends) }

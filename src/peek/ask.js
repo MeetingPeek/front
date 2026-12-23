@@ -31,6 +31,36 @@ export function commandView(text) {
   return COMMANDS.find(([, topic, action]) => topic.test(text) && action.test(text))?.[0] ?? null
 }
 
+// --- 보드에 정리(boardPlan.js)로 보낼 말 (ai docs/board-plan.md 3절) ---
+// "바꿔줘"처럼 부탁으로 끝나면 의문사가 있어도 시키는 말이다. 다만 알려 달라는 부탁은 질문이다.
+const POLITE = /(줄래요?|주실래요?|주시겠어요|(줄|주실)\s*수\s*있\S*)[\s.!~?？]*$/ // "넣어 줄래?" → "넣어 줘"
+const REQUEST = /(줘요?|주세요|주라|부탁\S*)[\s.!~?？]*$/
+const TELL_ME = /(알려|설명|찾아|말해|보여|요약)\S*(\s*(줘요?|주세요|부탁\S*))*[\s.!~?？]*$/
+const asksInfo = text => TELL_ME.test(text)
+  || (!REQUEST.test(text) && (QUESTION.test(text) || ASKS_PAST.test(text.normalize('NFD'))))
+const TO_BOARD = /(보드|캔버스)\s*(위|에|로)(?!\s*(있|나온|적힌|적은|올라))/
+const DRAW = endsWith('정리|넣|올려|올리|그려|그리|만들|추가|붙여|띄워|배치|옮겨')
+const EDIT = endsWith('넣|올려|올리|반영|승인|확정|취소|그만|되돌|바꿔|바꾸|고쳐|수정|빼|지워|삭제|제외|추가|합쳐|나눠|나누|줄여|늘려|다듬|옮겨|이동|이어|연결|정렬|배치|그려')
+const LOOK = /색|초록|녹색|노란|노랑|분홍|핑크|파란|파랑|하늘|하얀|흰|표로|표를|화살표|카드|초안|점선|오른쪽|왼쪽|위로|위쪽|아래|가로|세로|격자|나란히/
+const SAY_YES_OR_NO = /^((응|어|네|넵|넹|예|그래|좋아|좋아요|좋네|ㅇㅇ|ㅇㅋ|ok|okay|오케이|이대로|그대로|됐어|됐어요|아니|아니야|안\s?넣을래|안\s?넣을게)[\s,.!~]*)+$/i
+const UNDO = endsWith('되돌|취소|빼|지워|삭제')
+const JUST_PUT = /방금|아까|직전|넣은|올린|추가한|되돌/
+
+// 하단 입력창의 말을 보드 정리로 보낼지. 아니면 commandView와 질문이 이어받는다.
+export function toBoardPlan(text, { hasDrafts = false, hasRecentCommit = false, view = '' } = {}) {
+  const words = text.trim().replace(POLITE, '줘')
+  if (hasDrafts && SAY_YES_OR_NO.test(words)) return true
+  if (asksInfo(words)) return false
+  const here = view === 'board-plan'
+  if (hasDrafts) {
+    if (here) return true
+    if (LOOK.test(words)) return REQUEST.test(words) || EDIT.test(words) || /로[\s.!~]*$/.test(words)
+    return TO_BOARD.test(words) || (EDIT.test(words) && !commandView(words))
+  }
+  if (hasRecentCommit && UNDO.test(words) && JUST_PUT.test(words)) return true
+  return DRAW.test(words) && (TO_BOARD.test(words) || (here && !/회의록|캐치업/.test(words)))
+}
+
 // 요소를 우클릭해 물을 때 대화에 보일 질문
 const NAMES = { table: '표는', rect: '사각형은', ellipse: '원은', diamond: '마름모는', arrow: '화살표는', stroke: '그림은' }
 const SHORT = 20
