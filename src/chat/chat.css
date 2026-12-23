@@ -449,7 +449,9 @@
 /* 피크 답변: 회의 화면의 파란 친구 얼굴, 문단과 목록, 근거 카드 */
 .peek-avatar { flex: none; width: 32px; height: 32px; }
 .peek-avatar svg { display: block; width: 100%; height: 100%; }
-.message-peek .peek-text { display: grid; gap: 8px; white-space: normal; }
+/* 모든 채팅 메시지의 가벼운 마크다운 */
+.conversation-message .peek-text { display: grid; gap: 8px; }
+.peek-text .peek-heading { font-size: 15px; font-weight: 700; }
 .peek-text ul { display: grid; gap: 4px; padding-left: 18px; list-style: disc; }
 .peek-text li::marker { color: var(--muted); }
 .peek-reply-cards { display: grid; gap: 8px; width: 100%; margin: 8px 0 0; padding: 0; list-style: none; }

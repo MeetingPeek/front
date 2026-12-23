@@ -1,8 +1,9 @@
-// 공용 채팅의 피크 답변 표시 규칙: 답변 글의 가벼운 마크다운과 근거 라벨 정리.
+// 채팅 글 표시 규칙: 모든 메시지에 쓰는 가벼운 마크다운과 피크 근거 라벨 정리.
 import { h } from 'vue'
 
 const BOLD = /\*\*(?=\S)(.+?)(?<=\S)\*\*/g
 const LIST_ITEM = /^\s*[-*•]\s+(.*)$/
+const HEADING = /^ {0,3}#{1,6}\s+(\S.*)$/
 
 function inline(text) {
   const tokens = []
@@ -16,11 +17,17 @@ function inline(text) {
   return tokens
 }
 
-// 문단과 목록으로 나눈다. 짝이 안 맞는 ** 같은 것은 글자 그대로 둔다.
+// 제목, 문단, 목록으로 나눈다. 짝이 안 맞는 ** 같은 것은 글자 그대로 둔다.
 export function parsePeekText(content) {
   const blocks = []
   let current = null
   for (const line of content.split(/\r?\n/)) {
+    const heading = line.match(HEADING)
+    if (heading) {
+      blocks.push({ type: 'heading', lines: [inline(heading[1])] })
+      current = null
+      continue
+    }
     const item = line.match(LIST_ITEM)
     const type = !line.trim() ? null : item ? 'list' : 'text'
     if (type && current?.type !== type) blocks.push(current = { type, lines: [] })
@@ -32,11 +39,11 @@ export function parsePeekText(content) {
 
 const renderTokens = tokens => tokens.map(token => (token.bold ? h('strong', token.text) : token.text))
 
-// 답변 글. 문자열은 모두 텍스트 노드로만 들어가므로 HTML이 섞여도 글자로 보인다.
+// 메시지 글. 제목은 화면의 제목 구조에 끼어들지 않게 문단으로 그린다. 문자열은 모두 텍스트 노드로만 들어가므로 HTML이 섞여도 글자로 보인다.
 export const PeekText = ({ content }) => h('div', { class: 'peek-text' }, parsePeekText(content).map(block => (
   block.type === 'list'
     ? h('ul', block.lines.map(line => h('li', renderTokens(line))))
-    : h('p', block.lines.flatMap((line, i) => [...(i ? [h('br')] : []), ...renderTokens(line)]))
+    : h('p', block.type === 'heading' ? { class: 'peek-heading' } : null, block.lines.flatMap((line, i) => [...(i ? [h('br')] : []), ...renderTokens(line)]))
 )))
 PeekText.props = { content: { type: String, required: true } }
 
