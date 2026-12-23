@@ -43,7 +43,16 @@ export const useMeetingSummary = meetingId => defineStore('peek:summary:' + meet
     }
   }
 
-  return { result, drafts, loading, error, run }
+  function prepareMinutes() {
+    const { decisions, issues } = drafts.value.decisions
+    drafts.value.minutes = {
+      decisions: decisions.map(item => ({ ...item })),
+      issues: issues.map(item => ({ ...item })),
+    }
+    peek.show('minutes')
+  }
+
+  return { result, drafts, loading, error, run, prepareMinutes }
 })()
 
 export function summaryText(result, minutes) {

@@ -8,7 +8,7 @@ import ChatIcon from '../chat/ChatIcon.vue'
 import { parseSeq, useMeetingReplay } from '../replay/meetingReplay.js'
 import { usePeek } from '../peek/store.js'
 import { useMeetingParticipants } from '../canvas/participants.js'
-import { getMeeting } from './api.js'
+import { getMeeting, saveMeetingMinutes } from './api.js'
 import './meeting.css'
 
 const props = defineProps({
@@ -31,6 +31,13 @@ const error = ref(null)
 const replay = useMeetingReplay(props.meetingId)
 const peek = usePeek(props.meetingId)
 const ready = computed(() => meeting.value && !loading.value && !error.value)
+provide('meetingMinutes', {
+  saved: computed(() => meeting.value?.minutes),
+  async save(content) {
+    await saveMeetingMinutes(props.token, props.roomId, props.meetingId, content)
+    meeting.value.minutes = content
+  },
+})
 // 헤더의 멤버 얼굴은 세 명까지. 프로토타입처럼 지금 회의에 접속한 사람을 앞에 세우고 초록 점을 붙인다.
 const participants = useMeetingParticipants(props.meetingId)
 const isOn = m => participants.isOnline(m.userId)
