@@ -5,6 +5,8 @@ const root = '/api/chatroom'
 const invitePath = token => root + '/invite/' + encodeURIComponent(token)
 
 export const listRooms = token => request(root, { token })
+export const readWorkspaceActivity = (token, roomId, activityId) =>
+  request(root + '/' + roomId + '/activity/read', { token, method: 'POST', body: { activityId } })
 export const createRoom = (token, name) => request(root, { token, method: 'POST', body: { name } })
 export const listMembers = async (token, roomId) =>
   (await request(root + '/' + roomId + '/member', { token })).map(withDisplayNickname)

@@ -1,7 +1,7 @@
 <script setup>
 // 로그인한 뒤 화면의 공통 틀: 위 헤더, 왼쪽 워크스페이스 줄, 가운데 내용.
 // 친구, 1:1 채팅, 워크스페이스(회의 포함) 화면이 모두 이 틀을 씁니다.
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../auth/store.js'
 import { useFriendStore } from '../friend/store.js'
@@ -40,6 +40,14 @@ const createError = ref('')
 
 const inWorkspace = computed(() => String(route.name ?? '').startsWith('workspace-'))
 const selectedRoomId = computed(() => (inWorkspace.value && route.params.id ? Number(route.params.id) : null))
+
+async function seeWorkspaceActivity(roomId) {
+  if (!roomId || document.visibilityState !== 'visible') return
+  if (!roomStore.loaded) await roomStore.load().catch(() => {})
+  if (selectedRoomId.value === roomId) await roomStore.markActivitySeen(roomId).catch(() => {})
+}
+
+watch(selectedRoomId, seeWorkspaceActivity, { immediate: true })
 
 // 헤더 배지와 왼쪽 줄을 위해 처음 한 번 불러옵니다. 실시간 연결이 붙으면 그쪽에서도 다시 불러옵니다.
 // 실패해도 배지만 안 보일 뿐이라 조용히 넘깁니다. 워크스페이스 화면은 목록을 직접 다시 불러와 오류를 보여 줍니다.
@@ -179,7 +187,7 @@ const friendLabel = () => (notification.badgeCount ? `친구, 받은 요청 ${no
       </button>
     </header>
     <main>
-      <ChatRail :rooms="roomStore.rooms" :selected-room-id="selectedRoomId">
+      <ChatRail :rooms="roomStore.rooms" :selected-room-id="selectedRoomId" @workspace-open="seeWorkspaceActivity">
         <template #workspaceAction="{ expanded }">
           <button type="button" class="rail-item rail-action" data-slide-host aria-label="워크스페이스 만들기"
             :title="expanded ? undefined : '워크스페이스 만들기'" @click="openCreateWorkspace">
