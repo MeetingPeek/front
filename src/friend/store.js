@@ -13,6 +13,10 @@ export const useFriendStore = defineStore('friend', () => {
   const sent = ref([]) // 내가 보낸 대기 요청 [{ receiverUserId, createdAt }]
   const loaded = ref(false)
   const loading = ref(false)
+  // 실시간 연결이 끊겨 접속 상태를 믿을 수 없는지. 다시 연결된 뒤 목록을 새로 받아야 풀립니다.
+  const presenceStale = ref(false)
+  let connectionLost = false
+  let presenceBuffer = null // 목록을 불러오는 동안 받은 접속 변경
   let loadVersion = 0
 
   const requestCount = computed(() => received.value.length)
@@ -21,16 +25,39 @@ export const useFriendStore = defineStore('friend', () => {
     const token = auth.token
     const version = ++loadVersion
     loading.value = true
+    presenceBuffer = []
     try {
       const [f, r, s] = await Promise.all([api.friends(token), api.receivedRequests(token), api.sentRequests(token)])
       if (version !== loadVersion || token !== auth.token) return
       friends.value = f
+      // 응답이 만들어진 뒤에 바뀐 상태가 옛 목록에 덮이지 않게 다시 반영합니다.
+      presenceBuffer.forEach(applyPresence)
+      if (!connectionLost) presenceStale.value = false
       received.value = r
       sent.value = s
       loaded.value = true
     } finally {
-      if (version === loadVersion) loading.value = false
+      if (version === loadVersion) {
+        loading.value = false
+        presenceBuffer = null
+      }
     }
+  }
+
+  function applyPresence({ userId, online, lastSeenAt }) {
+    const friend = friends.value.find(item => item.userId === userId)
+    if (friend) Object.assign(friend, { online, lastSeenAt: lastSeenAt ?? null })
+  }
+
+  // FRIEND_PRESENCE_CHANGED { userId, online, lastSeenAt }
+  function presenceChanged(event) {
+    presenceBuffer?.push(event)
+    applyPresence(event)
+  }
+
+  function setConnected(connected) {
+    connectionLost = !connected
+    if (!connected) presenceStale.value = true
   }
 
   async function send(loginId) {
@@ -94,13 +121,16 @@ export const useFriendStore = defineStore('friend', () => {
     sent.value = []
     loaded.value = false
     loading.value = false
+    presenceStale.value = false
+    connectionLost = false
+    presenceBuffer = null
   }
 
   // 로그아웃이나 다른 계정 로그인으로 토큰이 바뀌면 이전 사용자의 목록을 지웁니다.
   // 워크스페이스 화면처럼 이 스토어를 모르는 곳에서 로그아웃해도 남지 않게 합니다.
   watch(() => auth.token, reset)
 
-  return { friends, received, sent, loaded, loading, requestCount, load, send, sendTo, relationOf, respond, remove, reset }
+  return { friends, received, sent, loaded, loading, requestCount, presenceStale, load, send, sendTo, relationOf, respond, remove, presenceChanged, setConnected, reset }
 })
 
 // 친구 이름 검색. 닉네임과 아이디 둘 다에서 찾고, 대소문자는 가리지 않습니다.

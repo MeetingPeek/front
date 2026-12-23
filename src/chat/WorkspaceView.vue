@@ -201,6 +201,11 @@ watch(roomId, () => {
   void refreshMembers()
 })
 
+// 내 프로필에서 닉네임을 바꾸면 멤버 목록의 내 이름도 바로 맞춥니다.
+watch(() => auth.user?.nickname, name => {
+  if (name && room.value) void refreshMembers()
+})
+
 watch(meetingsOpen, open => {
   if (open && room.value) void refreshMembers()
 })

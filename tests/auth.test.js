@@ -16,7 +16,7 @@ Object.defineProperty(globalThis, 'localStorage', { value: fakeStorage(kept), co
 const { ApiError, request } = await import('../src/http.js')
 const { useAuthStore, safePath } = await import('../src/auth/store.js')
 const { authGuard } = await import('../src/auth/routes.js')
-const { fieldsFor } = await import('../src/auth/form.js')
+const { fieldsFor, useAuthForm } = await import('../src/auth/form.js')
 
 const ME = { userId: 5, loginId: 'jiho', nickname: '지호' }
 const TOKEN = { accessToken: 'jwt-1', tokenType: 'Bearer', expiresIn: 900 }
@@ -217,4 +217,48 @@ test('돌아갈 주소는 앱 안의 경로만 허용한다', () => {
   auth.rememberRedirect('/canvas')
   assert.equal(auth.takeRedirect(), '/canvas')
   assert.equal(auth.takeRedirect(), '/')
+})
+
+// 로그인한 상태에서 시작한다
+function loggedInStore() {
+  const auth = freshStore()
+  auth.setToken('jwt-1')
+  auth.user = { ...ME }
+  return auth
+}
+
+test('닉네임을 바꾸면 서버가 돌려준 이름을 바로 반영한다', async () => {
+  serve({ 'PATCH /api/user/me': [200, { ...ME, nickname: '새 지호' }] })
+  const auth = loggedInStore()
+  await auth.rename(' 새 지호 ')
+  assert.deepEqual([calls[0].method, calls[0].auth, calls[0].body], ['PATCH', 'Bearer jwt-1', { nickname: '새 지호' }])
+  assert.equal(auth.user.nickname, '새 지호')
+  assert.equal(auth.busy, false)
+})
+
+test('닉네임 변경이 실패하면 원래 이름을 두고 오류를 넘긴다', async () => {
+  serve({ 'PATCH /api/user/me': [400, { code: 'INVALID_REQUEST', message: '입력값을 확인해 주세요.' }] })
+  const auth = loggedInStore()
+  await assert.rejects(auth.rename('x'), e => e.status === 400)
+  assert.equal(auth.user.nickname, '지호')
+  assert.equal(auth.busy, false)
+})
+
+test('비밀번호 변경은 현재·새 비밀번호만 보내고 로그인을 유지한다', async () => {
+  serve({ 'PATCH /api/user/me/password': [204] })
+  const auth = loggedInStore()
+  await auth.changePassword({ currentPassword: 'old pass', newPassword: 'abcd1234' })
+  assert.deepEqual([calls[0].method, calls[0].body], ['PATCH', { currentPassword: 'old pass', newPassword: 'abcd1234' }])
+  assert.equal(auth.isLoggedIn, true)
+})
+
+test('현재 비밀번호가 틀리면 폼에 서버 문구를 띄우고 그 칸을 표시한다', async () => {
+  serve({ 'PATCH /api/user/me/password': [400, { code: 'INVALID_CURRENT_PASSWORD', message: '현재 비밀번호를 확인해 주세요.' }] })
+  const auth = loggedInStore()
+  const form = useAuthForm(['currentPassword', 'newPassword', 'confirmPassword'])
+  await form.submit(() => undefined, () => auth.changePassword({ currentPassword: 'wrong', newPassword: 'abcd1234' }))
+  assert.equal(form.error.value, '현재 비밀번호를 확인해 주세요.')
+  assert.equal(form.isInvalid('currentPassword'), true)
+  assert.equal(form.isInvalid('newPassword'), false)
+  assert.equal(auth.isLoggedIn, true)
 })

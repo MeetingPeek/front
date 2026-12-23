@@ -259,3 +259,66 @@ test('방 토픽 구독은 연결된 뒤에 하고, 다시 연결되면 다시 �
   stop()
   assert.equal(subs[1].active, false)
 })
+
+const SEOYUN = { userId: 23, loginId: 'seoyun', nickname: '서윤', online: false, lastSeenAt: '2026-12-23T01:00:00Z' }
+const presence = (online, lastSeenAt = null, userId = 23) => ({ type: 'FRIEND_PRESENCE_CHANGED', userId, online, lastSeenAt })
+
+test('친구 접속 알림은 목록을 다시 부르거나 토스트를 띄우지 않고 그 친구만 고친다', async () => {
+  const minjun = { userId: 3, loginId: 'minjun', nickname: '민준', online: true, lastSeenAt: null }
+  serve({ friends: [SEOYUN, minjun], received: [], invites: [] })
+  const { auth, friend, notification } = setup()
+  await login(auth)
+  await friend.load()
+  gets.length = 0
+  await sockets[0].options.onFriendEvent(presence(true))
+  assert.deepEqual(friend.friends, [{ ...SEOYUN, online: true, lastSeenAt: null }, minjun])
+  await sockets[0].options.onFriendEvent(presence(false, '2026-12-23T05:20:00Z'))
+  assert.deepEqual(friend.friends[0], { ...SEOYUN, online: false, lastSeenAt: '2026-12-23T05:20:00Z' })
+  await sockets[0].options.onFriendEvent(presence(true, null, 999)) // 목록에 없는 사람
+  assert.equal(friend.friends.length, 2)
+  assert.deepEqual(gets, [])
+  assert.equal(notification.toast, null)
+})
+
+test('목록을 불러오는 동안 받은 접속 변경이 옛 응답에 덮이지 않는다', async () => {
+  serve({ friends: [SEOYUN], received: [], invites: [] })
+  const { auth, friend } = setup()
+  await login(auth)
+  const loading = friend.load()
+  await sockets[0].options.onFriendEvent(presence(true))
+  await loading
+  assert.equal(friend.friends[0].online, true)
+})
+
+test('연결이 끊기면 접속 상태를 믿지 않고, 다시 연결돼 목록을 새로 받으면 최신 상태로 돌아온다', async () => {
+  serve({ friends: [{ ...SEOYUN, online: true, lastSeenAt: null }], received: [], invites: [] })
+  const { auth, friend, notification } = setup()
+  await login(auth)
+  sockets[0].options.onConnect()
+  await settle()
+  assert.equal(friend.presenceStale, false)
+
+  sockets[0].options.onDisconnect()
+  assert.equal(notification.connected, false)
+  assert.equal(friend.presenceStale, true)
+  await friend.load() // 끊긴 채로 불러온 목록은 곧 낡으므로 아직 믿지 않는다
+  assert.equal(friend.presenceStale, true)
+
+  server.friends = [SEOYUN] // 끊긴 사이에 나갔다
+  sockets[0].options.onConnect()
+  await settle()
+  assert.equal(friend.presenceStale, false)
+  assert.equal(friend.friends[0].online, false)
+})
+
+test('로그아웃하면서 닫은 연결의 끊김 알림은 다음 계정에 영향을 주지 않는다', async () => {
+  serve({ friends: [], received: [], invites: [] })
+  const { auth, friend, notification } = setup()
+  await login(auth, 'jwt-1')
+  await login(auth, 'jwt-2')
+  sockets[1].options.onConnect()
+  await settle()
+  sockets[0].options.onDisconnect()
+  assert.equal(notification.connected, true)
+  assert.equal(friend.presenceStale, false)
+})
