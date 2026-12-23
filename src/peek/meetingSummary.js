@@ -73,11 +73,11 @@ export function summaryText(result, minutes) {
     rows('결정 사항', result.decisions),
     rows('미해결 이슈', result.issues),
   ]
-  const tasks = rows('할 일', result.tasks, taskSummary)
+  const tasks = rows('할 일', result.tasks ?? [], taskSummary)
   if (minutes && !result.conclusion?.summary && !notes.some(Boolean) && !tasks) return ''
   const sections = minutes ? [
     result.conclusion?.summary,
-    result.participants.length ? '기록에 참여한 사람\n' + result.participants.map(person => displayNickname(person.name)).join(', ') : '',
+    result.participants?.length ? '기록에 참여한 사람\n' + result.participants.map(person => displayNickname(person.name)).join(', ') : '',
     ...notes,
     tasks,
   ] : notes

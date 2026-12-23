@@ -18,7 +18,11 @@ export const withDisplayNickname = item => ({ ...item, nickname: displayNickname
 
 // 아바타에 넣는 이름 끝 두 글자. 투명 문자는 건너뛰고, 여러 코드로 된 이모지는 한 글자로 센다.
 const segmenter = globalThis.Intl?.Segmenter && new Intl.Segmenter('ko', { granularity: 'grapheme' })
-export function nicknameInitials(name) {
-  const letters = segmenter ? Array.from(segmenter.segment(name), part => part.segment) : [...name]
-  return letters.filter(hasVisibleText).slice(-2).join('')
+const lettersOf = name => segmenter ? Array.from(segmenter.segment(name), part => part.segment) : [...name]
+export const nicknameInitials = name => lettersOf(name).filter(hasVisibleText).slice(-2).join('')
+
+// 여러 이름을 한 줄에 늘어놓을 때 긴 이름은 앞부분만 보여 준다.
+export function shortNickname(name, max = 12) {
+  const letters = lettersOf(name)
+  return letters.length > max ? letters.slice(0, max).join('') + '…' : name
 }

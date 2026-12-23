@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { displayNickname, hasVisibleText, nicknameInitials, withDisplayNickname } from '../src/app/nickname.js'
+import { displayNickname, hasVisibleText, nicknameInitials, shortNickname, withDisplayNickname } from '../src/app/nickname.js'
 import { nicknameProblem } from '../src/auth/rules.js'
 
 const code = text => [...text].map(c => 'U+' + c.codePointAt(0).toString(16)).join(' ')
@@ -38,4 +38,10 @@ test('아바타 글자는 뒤에 붙은 투명 문자를 건너뛰고 이모지�
   assert.equal(nicknameInitials('지호\u3164\u200B\u2800'), '지호')
   assert.equal(nicknameInitials('가👨‍👩‍👧'), '가👨‍👩‍👧')
   for (const name of INVISIBLE) assert.ok(nicknameInitials(displayNickname(name)))
+})
+
+test('늘어놓는 이름은 12자를 넘을 때만 줄이고 이모지를 자르지 않는다', () => {
+  assert.equal(shortNickname('가'.repeat(12)), '가'.repeat(12))
+  assert.equal(shortNickname('가'.repeat(13)), '가'.repeat(12) + '…')
+  assert.equal(shortNickname('👨‍👩‍👧'.repeat(13)), '👨‍👩‍👧'.repeat(12) + '…')
 })

@@ -1,9 +1,9 @@
 <script setup>
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
-import { displayNickname } from '../app/nickname.js'
+import { displayNickname, shortNickname } from '../app/nickname.js'
 import { useMeetingReplay } from '../replay/meetingReplay.js'
 import { summaryText, taskSummary, useMeetingSummary } from './meetingSummary.js'
-import { usePeek } from './store.js'
+import { tourEntries, usePeek } from './store.js'
 import PeekSources from './PeekSources.vue'
 import PeekStatus from './PeekStatus.vue'
 
@@ -31,7 +31,7 @@ const groups = computed(() => {
   const result = summary.result
   if (!result) return []
   const rows = []
-  if (minutes.value && result.conclusion) {
+  if (minutes.value && result.conclusion?.summary) {
     rows.push({ id: 'conclusion', title: '한 줄 결론', items: [result.conclusion] })
   }
   if (!editing.value) {
@@ -40,14 +40,29 @@ const groups = computed(() => {
       if (items.length) rows.push({ ...group, items })
     }
   }
-  if (minutes.value && result.tasks.length) {
+  if (minutes.value && result.tasks?.length) {
     rows.push({
-      id: 'tasks', title: '할 일',
+      id: 'CHANGE', title: '할 일',
       items: result.tasks.map(task => ({ ...task, summary: taskSummary(task) })),
     })
   }
   return rows
 })
+// 회의록은 카드 대신 문서로 보여 준다. start는 근거를 모두 펼친 목록에서 이 항목의 첫 근거 위치다.
+const documentRows = computed(() => {
+  let next = 0
+  return groups.value.map(group => ({
+    ...group,
+    items: group.items.map(item => {
+      const start = next
+      next += item.sources.length
+      return { ...item, start, when: sourceLabel(item) }
+    }),
+  }))
+})
+const headline = computed(() => documentRows.value.find(group => group.id === 'conclusion')?.items[0])
+const sections = computed(() => documentRows.value.filter(group => group.id !== 'conclusion'))
+const participants = computed(() => (summary.result?.participants ?? []).map(person => displayNickname(person.name)))
 const text = computed(() => summary.result ? summaryText({ ...summary.result, ...draft.value }, minutes.value) : '')
 const stale = computed(() => summary.result && replay.total > summary.result.untilSeq)
 const previewing = ref(false)
@@ -92,6 +107,16 @@ function addMemo() {
   previewing.value = false
   error.value = ''
   feedback.value = '보드에 메모를 추가했어요.'
+}
+
+function sourceLabel(item) {
+  if (!item.sources.length) return ''
+  const at = replay.events[item.sources[0].seq - 1]?.at
+  return (at && props.timeOf(at)) || `근거 ${item.sources.length}`
+}
+
+function openDocumentSource(item) {
+  peek.startTour(tourEntries(groups.value), item.start)
 }
 
 function openSources(item) {
@@ -143,18 +168,32 @@ async function copy() {
   <div class="peek-summary">
     <template v-if="summary.result && !summary.loading">
       <p v-if="summary.result.limited" class="peek-guide">기록이 많아 최근 대화와 주요 안건을 중심으로 정리했어요.</p>
-      <template v-if="groups.length">
+      <div v-if="minutes" class="peek-minutes">
+        <h3 v-if="headline">
+          {{ headline.summary }}
+          <button v-if="headline.when" type="button" class="peek-when"
+            :aria-label="`${headline.when} 한 줄 결론 근거 보기`" @click="openDocumentSource(headline)">{{ headline.when }}</button>
+        </h3>
+        <small v-if="participants.length" :title="participants.join(', ')">참여 {{ participants.map(name => shortNickname(name)).join(', ') }}</small>
+        <template v-for="group in sections" :key="group.id">
+          <h4 :data-kind="group.id">{{ group.title }}</h4>
+          <ul>
+            <li v-for="(item, i) in group.items" :key="i">
+              {{ item.summary }}
+              <button v-if="item.when" type="button" class="peek-when"
+                :aria-label="`${item.when} ${item.summary} 근거 보기`" @click="openDocumentSource(item)">{{ item.when }}</button>
+            </li>
+          </ul>
+        </template>
+      </div>
+      <template v-else-if="groups.length">
         <p class="peek-guide">누르면 그때의 대화와 보드로 이동해요.</p>
         <PeekSources :meeting-id="meetingId" :groups="groups" :time-of="timeOf" />
       </template>
-      <div v-else-if="!editing" class="peek-none" role="status">
+      <div v-if="!groups.length && !editing" class="peek-none" role="status">
         <h3>표시할 정리 내용이 없어요</h3>
         <p>{{ canEdit ? '내용 편집에서 표시할 항목을 선택할 수 있어요.' : '회의 기록에 정리할 결정이나 이슈가 아직 없어요.' }}</p>
       </div>
-      <template v-if="minutes && summary.result.participants.length">
-        <h4>기록에 참여한 사람</h4>
-        <p class="peek-guide">{{ summary.result.participants.map(person => displayNickname(person.name)).join(', ') }}</p>
-      </template>
       <template v-if="editing">
         <section v-for="group in notes" :key="group.id">
           <h4 :data-kind="group.id">{{ group.title }}</h4>
@@ -172,10 +211,10 @@ async function copy() {
         <button type="button" class="peek-action" @click="addMemo">메모 추가</button>
         <button type="button" class="peek-outline" @click="clearPreview">취소</button>
       </div>
-      <p v-if="text.length > 4000" class="peek-guide">채팅에는 4,000자까지 올릴 수 있어요.</p>
-      <p v-if="minutes && text.length > 20_000" class="peek-guide">회의록은 20,000자까지 저장할 수 있어요.</p>
-      <p v-if="error" class="peek-share-error" role="alert">{{ error }}</p>
-      <p v-if="feedback" class="peek-guide" role="status">{{ feedback }}</p>
+      <p v-if="text.length > 4000" class="peek-guide peek-summary-note">채팅에는 4,000자까지 올릴 수 있어요.</p>
+      <p v-if="minutes && text.length > 20_000" class="peek-guide peek-summary-note">회의록은 20,000자까지 저장할 수 있어요.</p>
+      <p v-if="error" class="peek-share-error peek-summary-note" role="alert">{{ error }}</p>
+      <p v-if="feedback" class="peek-guide peek-summary-note" role="status">{{ feedback }}</p>
       <div class="peek-summary-actions">
         <button v-if="canEdit" type="button" class="peek-outline" @click="editing = !editing">
           {{ editing ? '편집 완료' : '내용 편집' }}
@@ -195,7 +234,7 @@ async function copy() {
           </button>
           <button type="button" class="peek-outline" :disabled="sharing" @click="summary.prepareMinutes">회의록 만들기</button>
         </template>
-        <button type="button" class="peek-action" :disabled="!text || text.length > 4000 || sharing" @click="share">
+        <button type="button" :class="minutes ? 'peek-outline' : 'peek-action'" :disabled="!text || text.length > 4000 || sharing" @click="share">
           {{ sharing ? '올리는 중…' : '채팅에 올리기' }}
         </button>
       </div>

@@ -8,7 +8,7 @@ const { useMeetingReplay } = await import('../src/replay/meetingReplay.js')
 const { ApiError, streamRequest } = await import('../src/http.js')
 const { SAVE_DELAY, SAVE_WAIT, seenSaved, tourEntries, usePeek } = await import('../src/peek/store.js')
 const { groupItems, useCatchUp } = await import('../src/peek/catchUp.js')
-const { useMeetingSummary } = await import('../src/peek/meetingSummary.js')
+const { summaryText, useMeetingSummary } = await import('../src/peek/meetingSummary.js')
 
 const chat = (seq, who) => ({ seq, type: 'CHAT', who, el: null, payload: { messageId: seq, content: '말 ' + seq }, at: '2026-12-22T09:00:00Z' })
 const EVENTS = [chat(1, 8), chat(2, 5), chat(3, 8), chat(4, 5), chat(5, 8)]
@@ -90,6 +90,12 @@ test('결정·회의록 화면을 열면 정리를 요청하고, 다시 열 때 
   assert.equal(calls, 1)
   assert.equal(summary.drafts.decisions.decisions[0].summary, '수정한 배포 결정')
   assert.equal(summary.drafts.minutes.decisions[0].summary, '배포 결정')
+})
+
+test('할 일과 참여자가 없는 응답도 회의록 글로 만든다', () => {
+  const result = { decisions: [item('DECISION', '배포 결정', 1)], issues: [] }
+  assert.equal(summaryText(result, true), '30초 회의록\n\n결정 사항\n- 배포 결정')
+  assert.equal(summaryText({ decisions: [], issues: [] }, true), '')
 })
 
 test('못 본 변경은 들어온 순간까지, 내 변경을 빼고 센다', async () => {
