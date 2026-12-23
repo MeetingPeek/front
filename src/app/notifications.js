@@ -12,8 +12,9 @@ import { useRoomStore } from '../chat/rooms.js'
 // 큐와 이벤트 형식은 back docs/friend.md, docs/chatroom-invites.md 기준입니다.
 export const FRIEND_QUEUE = '/user/queue/friend-events'
 export const ROOM_QUEUE = '/user/queue/chatroom-events'
+export const WORKSPACE_ACTIVITY_QUEUE = '/user/queue/workspace-activity'
 
-export function openNotificationSocket({ token, onConnect, onDisconnect, onFriendEvent, onRoomEvent }) {
+export function openNotificationSocket({ token, onConnect, onDisconnect, onFriendEvent, onRoomEvent, onWorkspaceActivity }) {
   const url = new URL(apiUrl('/ws'), location.origin)
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   const client = new Client({
@@ -27,6 +28,7 @@ export function openNotificationSocket({ token, onConnect, onDisconnect, onFrien
     onConnect() {
       client.subscribe(FRIEND_QUEUE, frame => onFriendEvent(JSON.parse(frame.body)))
       client.subscribe(ROOM_QUEUE, frame => onRoomEvent(JSON.parse(frame.body)))
+      client.subscribe(WORKSPACE_ACTIVITY_QUEUE, frame => onWorkspaceActivity(JSON.parse(frame.body)))
       onConnect()
     },
     onWebSocketClose: onDisconnect,
@@ -196,6 +198,9 @@ export const useNotificationStore = defineStore('notification', () => {
         },
         onFriendEvent,
         onRoomEvent,
+        onWorkspaceActivity(event) {
+          if (socket === opened && token === auth.token) rooms.recordActivity(event)
+        },
       })
       socket = opened
     }, { immediate: true })

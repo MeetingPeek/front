@@ -11,7 +11,7 @@ globalThis.sessionStorage = {
 }
 
 const { useAuthStore } = await import('../src/auth/store.js')
-const { useRoomStore } = await import('../src/chat/rooms.js')
+const { hasUnreadActivity, useRoomStore } = await import('../src/chat/rooms.js')
 
 const TEAM = { chatroomId: 1, name: '팀 회의' }
 const STUDY = { chatroomId: 2, name: '스터디' }
@@ -75,6 +75,30 @@ test('나가거나 삭제한 방은 이전 목록 응답이 도착해도 다시 
   list = [STUDY]
   await rooms.load()
   assert.deepEqual(rooms.rooms, [STUDY])
+})
+
+test('읽음 응답과 오래된 목록이 읽는 도중 도착한 새 활동을 숨기지 않는다', async () => {
+  serve([{ ...TEAM, activityId: 10, seenActivityId: 0 }])
+  const rooms = loggedIn()
+  await rooms.load()
+  const fetchList = globalThis.fetch
+  let finishRead
+  globalThis.fetch = (url, init) => {
+    if (init.method !== 'POST') return fetchList(url, init)
+    assert.equal(new URL(url).pathname, '/api/chatroom/1/activity/read')
+    assert.deepEqual(JSON.parse(init.body), { activityId: 10 })
+    return new Promise(resolve => { finishRead = resolve })
+  }
+  assert.equal(hasUnreadActivity(rooms.rooms[0]), true)
+  const reading = rooms.markActivitySeen(1)
+  rooms.recordActivity({ chatroomId: 1, activityId: 11 })
+  finishRead(new Response(JSON.stringify({ seenActivityId: 10 }), { status: 200 }))
+  await reading
+  await rooms.load()
+  assert.equal(hasUnreadActivity(rooms.rooms[0]), true)
+  rooms.recordActivity({ chatroomId: 1, seenActivityId: 11 })
+  await rooms.load()
+  assert.equal(hasUnreadActivity(rooms.rooms[0]), false)
 })
 
 test('로그아웃하면 목록을 비우고 늦게 온 응답은 버린다', async () => {
