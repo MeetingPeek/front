@@ -10,6 +10,7 @@ import { checkLoginId, checkPassword } from './rules.js'
 import AuthField from './AuthField.vue'
 import LoginBuddy from './LoginBuddy.vue'
 import GoogleButton from './GoogleButton.vue'
+import { episodeLocation } from '../tour/entry.js'
 import './auth.css'
 
 const auth = useAuthStore()
@@ -50,6 +51,7 @@ onMounted(() => {
       <strong>MeetingPeek</strong>
       <h1>놓친 회의도 한눈에.</h1>
       <p>대화와 보드를 함께 되짚어 보세요.</p>
+      <RouterLink :to="episodeLocation('memo')" class="try-tour">가입 없이 1분 체험해보기</RouterLink>
       <div class="login-action">
         <div><LoginBuddy /></div>
         <form ref="formEl" class="login-card" novalidate @submit.prevent="onSubmit">

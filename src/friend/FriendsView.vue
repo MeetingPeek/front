@@ -10,6 +10,7 @@ import { shortName } from '../app/slideName.js'
 import UserAvatar from '../app/UserAvatar.vue'
 import AddFriendDialog from './AddFriendDialog.vue'
 import FriendEmpty from './FriendEmpty.vue'
+import TourCard from '../tour/TourCard.vue'
 import SearchEmpty from './SearchEmpty.vue'
 import { matchFriends, useFriendStore } from './store.js'
 import { messageFor } from './messages.js'
@@ -187,6 +188,7 @@ onMounted(load)
 
       <div class="split">
         <div class="content">
+          <TourCard />
           <div v-if="loadError" class="vignette load-error" role="alert">
             <h3>{{ loadError }}</h3>
             <button type="button" class="outline" :disabled="friend.loading" @click="load">다시 불러오기</button>

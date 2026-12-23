@@ -10,6 +10,7 @@ import { useRoomStore } from './rooms.js'
 import { createRoomPresence, getPresence, presenceTopic, splitMembers } from './roomPresence.js'
 import { listMeetings } from '../meeting/api.js'
 import { messageFor } from '../friend/messages.js'
+import TourCard from '../tour/TourCard.vue'
 import ChatIcon from './ChatIcon.vue'
 import ChatPanel from './ChatPanel.vue'
 import AppShell from '../app/AppShell.vue'
@@ -454,6 +455,7 @@ async function copyInvite() {
           <h1>워크스페이스</h1>
           <p>워크스페이스를 만들고 팀원과 대화를 시작해 보세요.</p>
           <button type="button" class="chat-primary" @click="openCreateWorkspace"><ChatIcon name="plus" />워크스페이스 만들기</button>
+          <TourCard />
         </template>
       </section>
 

@@ -127,6 +127,7 @@
 .app-dialog .row h3{min-width:0}.app-dialog .row :is(h3 small,h3+button){flex:none}
 .app-dialog .profile-actions{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2);margin-bottom:var(--s2)}
 .app-dialog .profile-actions .outline{margin:0;white-space:nowrap}
+.app-dialog .tour-link{display:flex;justify-content:center;border-radius:10px;color:inherit;font-weight:700;text-decoration:none}
 .app-dialog .withdraw-link{display:block;margin:0 auto;padding:var(--s1) var(--s2);font-size:13px;color:var(--muted);text-decoration:underline}
 .app-dialog .withdraw{padding:var(--s4);border:1px solid var(--danger-line);border-radius:var(--r-card);background:var(--danger-bg)}
 .app-dialog .withdraw p{margin:0 0 var(--s3);font-size:14px;line-height:1.5}

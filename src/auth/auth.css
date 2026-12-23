@@ -9,6 +9,8 @@
 .auth button:disabled{opacity:.6;cursor:default;transform:none}
 .auth small{font-size:12px;font-weight:500;color:var(--muted);letter-spacing:0}
 .auth small a{color:var(--ink);font-weight:700}
+.auth .try-tour{padding:5px 14px;border:1.5px solid var(--ink);border-radius:99px;background:#eaf5fe;color:var(--ink);font-size:13px;font-weight:700;text-decoration:none}
+.auth .try-tour:hover{background:var(--sun)}
 .auth .primary{border:var(--edge);padding:var(--s2) var(--s4);background:var(--sun)}
 .auth .outline{border:1px solid var(--line-strong);background:white;padding:var(--s2) var(--s4)}
 .auth .outline:hover{border-color:var(--ink);background:white}
