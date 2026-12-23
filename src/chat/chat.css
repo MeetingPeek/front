@@ -446,11 +446,24 @@
   background: var(--subtle);
   font-size: 12px;
 }
-.message-peek .chat-avatar { background: var(--sky); }
-.peek-reply-cards, .peek-reply-cards ul { display: grid; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
-.peek-reply-card { min-width: 0; padding: 8px 10px; background: white; border: 1px solid var(--line-strong); border-radius: 10px; }
-.peek-reply-card a { display: block; color: var(--focus); overflow-wrap: anywhere; }
-.peek-reply-card .peek-meeting-link { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
-.peek-reply-card :is(p,time) { color: var(--muted); font-size: 12px; }
-.peek-reply-card p { margin: 4px 0; }
-.peek-reply-card li a { padding: 4px 6px; background: var(--subtle); border-radius: 6px; font-size: 12px; }
+/* 피크 답변: 회의 화면의 파란 친구 얼굴, 문단과 목록, 근거 카드 */
+.peek-avatar { flex: none; width: 32px; height: 32px; }
+.peek-avatar svg { display: block; width: 100%; height: 100%; }
+.message-peek .peek-text { display: grid; gap: 8px; white-space: normal; }
+.peek-text ul { display: grid; gap: 4px; padding-left: 18px; list-style: disc; }
+.peek-text li::marker { color: var(--muted); }
+.peek-reply-cards { display: grid; gap: 8px; width: 100%; margin: 8px 0 0; padding: 0; list-style: none; }
+.chat-app .peek-reply-cards { margin-top: 8px; }
+.peek-reply-card { min-width: 0; padding: 12px; background: white; border: 1px solid var(--line-strong); border-radius: 12px; }
+.peek-reply-card a { overflow-wrap: anywhere; }
+.peek-reply-card .peek-meeting-link { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.peek-meeting-link:hover strong { text-decoration: underline; }
+.peek-reply-card :is(p, time) { color: var(--muted); font-size: 12px; }
+.chat-app .peek-reply-card p { margin-top: 2px; }
+.peek-reply-card p b { font-weight: 600; }
+.peek-sources { display: grid; gap: 6px; padding: 0; list-style: none; }
+.chat-app .peek-sources { margin-top: 10px; }
+.peek-sources a { display: grid; gap: 1px; padding: 7px 10px; background: var(--subtle); border-radius: 8px; font-size: 13px; line-height: 1.45; }
+.peek-sources a:hover { background: var(--hover); }
+.peek-sources small { color: var(--muted); font-size: 11px; }
+.peek-sources span { display: -webkit-box; overflow: hidden; white-space: pre-line; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }

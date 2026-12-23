@@ -8,7 +8,9 @@ import PlaneBuddy from './PlaneBuddy.vue'
 import ProofreadControl from '../ai/ProofreadControl.vue'
 import AgentAvatar from '../agent/AgentAvatar.vue'
 import { agentName, isMyMessage } from '../agent/agents.js'
+import PeekAvatar from './PeekAvatar.vue'
 import PeekReplyCards from './PeekReplyCards.vue'
+import { PeekText } from './peekReply.js'
 import { useMeetingReplay } from '../replay/meetingReplay.js'
 import { CLEAR_RECENT, clampChatHeight, fullscreen } from '../canvas/fullscreen.js'
 
@@ -428,7 +430,8 @@ onBeforeUnmount(() => {
           :class="{ 'message-old': isOld(message), 'message-mine': isMine(message), 'message-focus': highlighted !== null && highlighted === message.seq, 'message-after': isAfter(message),
             'message-peek': isPeek(message) }"
           :data-seq="isMeeting ? message.seq : null">
-          <AgentAvatar v-if="agentOf(message)" :service="agentOf(message).serviceName" />
+          <PeekAvatar v-if="isPeek(message)" />
+          <AgentAvatar v-else-if="agentOf(message)" :service="agentOf(message).serviceName" />
           <span v-else-if="!isMine(message)" class="chat-avatar" aria-hidden="true">
             {{ speaker(message).slice(-2) }}
           </span>
@@ -443,6 +446,7 @@ onBeforeUnmount(() => {
               :title="timeFormat.format(new Date(message.at)) + ' 당시 보드 보기'"
               :aria-label="`${message.payload.content} (${timeFormat.format(new Date(message.at))} 당시 보드 보기)`"
               @click="openAt(message)">{{ message.payload.content }}</button>
+            <PeekText v-else-if="isPeek(message)" class="message-bubble" :content="message.payload.content" />
             <p v-else class="message-bubble">{{ message.payload.content }}</p>
             <PeekReplyCards v-if="workspaceChat && message.payload.peekCards?.length" :room-id="roomId" :cards="message.payload.peekCards" />
           </div>
