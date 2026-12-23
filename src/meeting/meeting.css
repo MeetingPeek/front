@@ -117,6 +117,8 @@
 .meeting-tabbed .canvas-page.replay .helper { position: static; }
 .meeting-tabbed .canvas-page.replay .mascot { display: none; }
 .meeting-tabbed .canvas-page.replay .timeline { width: calc(100% - 20px); }
+/* "410/410 · 현재"처럼 순번이 길어도 낱말 중간에서 끊기지 않게 한다 */
+.meeting-tabbed .canvas-page.replay .timeline b { width: 92px; word-break: keep-all; }
 .meeting-tabbed .canvas-page .peek-call { z-index: 3; left: 10px; bottom: 87px; }
 .meeting-tabbed .canvas-page .timeline-tucked .peek-call { bottom: 30px; }
 
@@ -124,23 +126,49 @@
 .meeting-tabbed .canvas-page .tools[role=toolbar] { gap: 0; max-width: calc(100% - 16px); padding: 4px; }
 .meeting-tabbed .canvas-page .tools[role=toolbar] button { min-width: 32px; }
 
-/* 피크 탭: 위로 보드가 조금 보이는 큰 창. 보드를 누르면 닫힌다 */
-.meeting-tabbed .canvas-page .peek-panel { z-index: 6; top: 24%; right: 0; bottom: 0; width: auto; max-height: none; border-width: 2px 0 0; border-radius: 20px 20px 0 0; box-shadow: none; transform-origin: center bottom; }
-.meeting-tabbed .peek-panel::after { content: none; }
-.meeting-tabbed.tab-peek .canvas > :is(.keys, .tools, .style-bar, .corner) { display: none; }
-.meeting-tabbed.tab-peek .canvas > .peek-strip { top: 12px; }
-
-/* 채팅 탭: 위에 보드 전체를 작게 보여 주고 나머지는 채팅 */
+/* 채팅 탭과 피크 탭은 같은 틀이다: 위에 보드 전체를 작게, 그 위로 굵은 선에 둥근 모서리의 판이 올라온다.
+   판은 제목 줄, 내용, 입력창 순서이고 높이와 여백이 같다. 둥근 모서리 뒤로 보드가 비치도록 캔버스는 판 밑까지 깐다. */
+.meeting-tabbed { --mini-h: clamp(120px, 22dvh, 190px); }
 .workspace-board-open .meeting-board.tab-chat { flex: none; }
-.tab-chat .workspace-canvas { flex: none; height: clamp(120px, 22dvh, 190px); }
-.tab-chat .canvas > :not(.viewport, .history-bar, .empty) { display: none; }
-.tab-chat .viewport :is(.handle, .el-restore, .el-pop, .canvas-proofread) { display: none; }
-.chat-app .mini-board-open { position: absolute; inset: 0; z-index: 1; width: 100%; padding: 0; border: 0; border-radius: 0; background: none; }
+.tab-chat .workspace-canvas { flex: none; height: calc(var(--mini-h) + 20px); }
+:is(.tab-chat, .tab-peek) .canvas > .viewport { bottom: auto; height: var(--mini-h); }
+.tab-chat .canvas > :not(.viewport, .history-bar, .empty),
+.tab-peek .canvas > :not(.viewport, .history-bar, .empty, .helper, .peek-strip) { display: none; }
+:is(.tab-chat, .tab-peek) .viewport :is(.handle, .el-restore, .el-pop, .canvas-proofread, .peek-draft-drop) { display: none; }
+.chat-app .mini-board-open { position: absolute; inset: 0 0 auto; z-index: 1; width: 100%; height: var(--mini-h); padding: 0; border: 0; border-radius: 0; background: none; }
 .mini-board-open:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
-.tab-chat .canvas-page .tools.history-bar { top: auto; bottom: 8px; padding: 2px; border-radius: 11px; font-size: 13px; }
-.tab-chat .canvas-page .tools.history-bar small { display: none; }
-.tab-chat .canvas-page .tools.history-bar button { height: 30px; padding: 0 10px; border-width: 1.5px; }
-.tab-chat .workspace-canvas .empty { top: 50%; translate: -50% -50%; }
-.tab-chat ~ .conversation-panel .conversation-heading:not(:has(.connection-status)) { display: none; }
-/* 자판이 올라와 화면이 낮아지면 작은 보드를 접어 채팅 자리를 지킨다 */
-@media (max-height: 560px) { .tab-chat .workspace-canvas { display: none; } }
+:is(.tab-chat, .tab-peek) .canvas-page .tools.history-bar { top: calc(var(--mini-h) - 8px); translate: -50% -100%; padding: 2px; border-radius: 11px; font-size: 13px; }
+:is(.tab-chat, .tab-peek) .canvas-page .tools.history-bar small { display: none; }
+:is(.tab-chat, .tab-peek) .canvas-page .tools.history-bar button { height: 30px; padding: 0 10px; border-width: 1.5px; }
+:is(.tab-chat, .tab-peek) .workspace-canvas .empty { top: calc(var(--mini-h) / 2); translate: -50% -50%; }
+.tab-peek .canvas > .peek-strip { top: 8px; }
+
+/* 판 */
+.workspace-board-open .tab-chat ~ .conversation-panel { z-index: 2; margin-top: -20px; padding: 0; border-top: 2px solid var(--ink); border-radius: 20px 20px 0 0; background: white; }
+.meeting-tabbed .canvas-page .peek-panel { z-index: 2; inset: var(--mini-h) 0 0; width: auto; max-height: none; border: 0; border-top: 2px solid var(--ink); border-radius: 20px 20px 0 0; box-shadow: none; animation: none; }
+.meeting-tabbed .peek-panel::after { content: none; }
+/* 제목 줄 */
+.tab-chat ~ .conversation-panel .conversation-heading,
+.meeting-tabbed .peek-panel header { box-sizing: border-box; min-height: 46px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+.tab-chat ~ .conversation-panel .conversation-heading h2,
+.meeting-tabbed .peek-panel header b { font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
+.tab-chat ~ .conversation-panel .conversation-heading .chat-icon { display: none; }
+/* 내용 */
+.tab-chat ~ .conversation-panel .conversation-log,
+.meeting-tabbed .peek-body { padding: 12px 16px; }
+.meeting-tabbed .canvas-page .peek-menu { padding: 8px 0; }
+.meeting-tabbed .canvas-page .peek-menu:hover { background: none; }
+/* 입력창 */
+.workspace-board-open .tab-chat ~ .conversation-panel .conversation-composer,
+.meeting-tabbed .peek-ask { gap: 8px; margin: 4px 12px max(12px, env(safe-area-inset-bottom)); padding: 4px; border-radius: 14px; }
+.meeting-tabbed .peek-ask:has(input:focus-visible) { outline: none; }
+.meeting-tabbed .canvas-page .peek-ask input { height: 40px; padding: 9px 8px; font-size: 15px; }
+.meeting-tabbed .canvas-page .peek-ask button { width: 40px; height: 40px; padding: 0; border-radius: 10px; }
+.meeting-tabbed .peek-ask svg { width: 20px; height: 20px; }
+
+/* 자판이 올라와 화면이 낮아지면 작은 보드를 접어 내용 자리를 지킨다 */
+@media (max-height: 560px) {
+  .meeting-tabbed { --mini-h: 0px; }
+  :is(.tab-chat, .tab-peek) :is(.viewport, .history-bar, .empty, .mini-board-open),
+  .tab-peek .canvas > .peek-strip { display: none; }
+}

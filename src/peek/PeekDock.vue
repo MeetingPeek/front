@@ -4,6 +4,7 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, w
 import { useRoute } from 'vue-router'
 import { josa, shortAgentName } from '../agent/agents.js'
 import { shortName } from '../app/slideName.js'
+import { narrow } from '../app/narrow.js'
 import { useAuthStore } from '../auth/store.js'
 import MeetingMascot from '../replay/MeetingMascot.vue'
 import { useMeetingReplay } from '../replay/meetingReplay.js'
@@ -104,9 +105,9 @@ function closeByKey() {
   peek.close()
   helper.value?.querySelector('.mascot')?.focus()
 }
-// 패널 밖을 누르면 닫는다. 휴대폰의 아래 탭(MeetingBoard)은 스스로 여닫으므로 뺀다.
+// 패널 밖을 누르면 닫는다. 휴대폰에서는 떠 있는 창이 아니라 탭(MeetingBoard)이라 탭으로만 바꾼다.
 function onPointerDown(e) {
-  if (peek.open && !helper.value?.contains(e.target) && !e.target.closest?.('.meeting-tabs')) peek.close()
+  if (peek.open && !narrow.value && !helper.value?.contains(e.target)) peek.close()
 }
 // 넣기와 되돌리기 결과는 잠시만 띄운다. 그 뒤에도 말이나 피크 화면에서 되돌릴 수 있다.
 const FEEDBACK_TIME = 10_000
@@ -140,7 +141,8 @@ onBeforeUnmount(() => {
         <button v-if="current" type="button" aria-label="피크 메뉴로" title="피크 메뉴로" @click="peek.show('home')"><PeekIcon d="m15 6-6 6 6 6" /></button>
         <b>{{ current?.title ?? '피크' }}</b>
         <small>나만 보여요</small>
-        <button type="button" aria-label="닫기" title="닫기" @click="closeByKey"><PeekIcon d="M6 6l12 12M18 6 6 18" /></button>
+        <!-- 휴대폰에서는 아래 탭으로 오가므로 닫기가 없다. -->
+        <button v-if="!narrow" type="button" aria-label="닫기" title="닫기" @click="closeByKey"><PeekIcon d="M6 6l12 12M18 6 6 18" /></button>
       </header>
       <div class="peek-body">
         <component :is="current.component" v-if="current" :key="current.id" :meeting-id="meetingId" :time-of="timeOf"
@@ -157,7 +159,7 @@ onBeforeUnmount(() => {
         <input ref="input" v-model="question" aria-label="피크에게 묻거나 시키기" :placeholder="plan.drafts.length ? '초안 고치기: 할 일은 표로 바꿔줘' : '피크에게 물어보거나 시켜보세요'"
           :maxlength="QUESTION_MAX" :readonly="routing" :aria-busy="routing"
           autocomplete="off" required @keydown.enter="onEnter">
-        <button type="submit" aria-label="보내기" title="보내기" :disabled="waiting"><PeekIcon d="M12 20V4m-7 7 7-7 7 7" /></button>
+        <button type="submit" aria-label="보내기" title="보내기" :disabled="waiting || (narrow && !question.trim())"><PeekIcon d="M12 20V4m-7 7 7-7 7 7" /></button>
       </form>
     </section>
   </div>
