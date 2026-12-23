@@ -25,11 +25,16 @@
 .login-action>div{height:114px;overflow:hidden;display:flex;justify-content:center}
 .login-card{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:var(--s3);width:100%;margin:0;padding:var(--s5) var(--s4) var(--s4);border:1px solid var(--line-strong);border-radius:16px;background:white;text-align:left}
 .login-card .primary{width:100%;position:relative;background:var(--sun);border:var(--edge);box-shadow:var(--shadow);padding:var(--s3);margin-top:var(--s1)}
-.field{display:grid;gap:var(--s1);font-size:13px;font-weight:700;color:var(--muted)}
+.field,.field label{display:grid;gap:var(--s1)}
+.field{font-size:13px;font-weight:700;color:var(--muted)}
 .field input{font-size:15px;font-weight:500;color:var(--ink);padding:10px var(--s3);border:1px solid var(--line-strong);border-radius:10px;background:white;min-width:0}
 .field input::placeholder{color:#a3abb7}
 .field input:focus{outline:0;border-color:var(--ink)}
 .field input[aria-invalid=true]{border-color:var(--danger);background:var(--danger-bg)}
+.auth .field-hint{font-size:12px;font-weight:600;color:var(--ink)}
+.field-hint:empty{display:none}
+.keep{display:flex;align-items:center;gap:var(--s2);font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
+.keep input{width:16px;height:16px;margin:0;accent-color:var(--ink)}
 .form-error{margin:0;font-size:13px;font-weight:600;color:var(--danger-ink)}
 .form-error:empty{display:none}
 .or{display:flex;align-items:center;gap:var(--s3);width:100%;color:var(--muted);font-size:12px}

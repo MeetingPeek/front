@@ -1,18 +1,29 @@
 import { defineStore } from 'pinia'
 import * as api from './api.js'
 
-// accessToken은 탭을 닫으면 사라지도록 sessionStorage에 둡니다. 토큰은 기본 12시간이고 자동 재발급은 없습니다.
+// accessToken은 탭을 닫으면 사라지도록 sessionStorage에 둡니다. '로그인 유지'를 고르면 localStorage에 둡니다.
+// 어느 쪽이든 토큰은 기본 12시간이고 자동 재발급은 없습니다.
 // 사용자 정보는 저장하지 않고 새로고침 때 GET /api/user/me로 다시 확인합니다.
 const TOKEN_KEY = 'meetingpeek.token'
 // 구글 인증으로 다른 사이트에 다녀오는 동안 원래 가려던 주소를 기억합니다.
 const REDIRECT_KEY = 'meetingpeek.redirect'
+
+// 구글 로그인에서도 '로그인 유지' 선택을 이어 갑니다.
+const KEEP_KEY = 'meetingpeek.keep'
+
+// 브라우저가 localStorage를 막아도 로그인은 되어야 합니다.
+const local = {
+  get() { try { return localStorage.getItem(TOKEN_KEY) } catch { return null } },
+  set(token) { try { localStorage.setItem(TOKEN_KEY, token); return true } catch { return false } },
+  remove() { try { localStorage.removeItem(TOKEN_KEY) } catch { /* 저장된 것도 없다 */ } },
+}
 
 // 앱 안의 경로만 허용합니다. '//다른주소'처럼 바깥으로 나가는 값은 버립니다.
 export const safePath = value => (typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : '/')
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
-    token: sessionStorage.getItem(TOKEN_KEY),
+    token: sessionStorage.getItem(TOKEN_KEY) ?? local.get(),
     user: null,
     busy: false,
   }),
@@ -20,10 +31,12 @@ export const useAuthStore = defineStore('auth', {
     isLoggedIn: s => !!s.token && !!s.user,
   },
   actions: {
-    setToken(token) {
+    setToken(token, keep = false) {
+      // 다른 탭에서 새로 로그인해 둔 토큰은 지우지 않습니다.
+      if (token || local.get() === this.token) local.remove()
+      sessionStorage.removeItem(TOKEN_KEY)
       this.token = token
-      if (token) sessionStorage.setItem(TOKEN_KEY, token)
-      else sessionStorage.removeItem(TOKEN_KEY)
+      if (token && !(keep && local.set(token))) sessionStorage.setItem(TOKEN_KEY, token)
     },
     clear() {
       this.setToken(null)
@@ -34,8 +47,8 @@ export const useAuthStore = defineStore('auth', {
       try { return await task() } finally { this.busy = false }
     },
     // 토큰을 받으면 /me로 사용자를 확인한 뒤에야 로그인 상태가 됩니다.
-    async accept({ accessToken }) {
-      this.setToken(accessToken)
+    async accept({ accessToken }, keep) {
+      this.setToken(accessToken, keep)
       try {
         this.user = await api.me(accessToken)
       } catch (e) {
@@ -52,14 +65,14 @@ export const useAuthStore = defineStore('auth', {
         if (e.status === 401) this.clear()
       }
     },
-    login(form) {
-      return this.run(async () => this.accept(await api.login(form)))
+    login(form, keep = false) {
+      return this.run(async () => this.accept(await api.login(form), keep))
     },
     signup(form) {
-      return this.run(async () => this.accept(await api.signup(form)))
+      return this.run(async () => this.accept(await api.signup(form), this.keepChoice()))
     },
     exchangeGoogle() {
-      return this.run(async () => this.accept(await api.exchangeGoogle()))
+      return this.run(async () => this.accept(await api.exchangeGoogle(), this.keepChoice()))
     },
     // 서버 호출이 실패해도 이 브라우저에서는 로그아웃합니다.
     async logout() {
@@ -71,6 +84,12 @@ export const useAuthStore = defineStore('auth', {
     async withdraw() {
       await this.run(() => api.withdraw(this.token))
       this.clear()
+    },
+    rememberKeep(keep) {
+      sessionStorage.setItem(KEEP_KEY, keep ? '1' : '0')
+    },
+    keepChoice() {
+      return sessionStorage.getItem(KEEP_KEY) === '1'
     },
     rememberRedirect(path) {
       sessionStorage.setItem(REDIRECT_KEY, safePath(path))
