@@ -6,6 +6,8 @@ import { openChatSocket } from './socket.js'
 import ChatIcon from './ChatIcon.vue'
 import PlaneBuddy from './PlaneBuddy.vue'
 import ProofreadControl from '../ai/ProofreadControl.vue'
+import AgentAvatar from '../agent/AgentAvatar.vue'
+import { agentName, isMyMessage } from '../agent/agents.js'
 import PeekReplyCards from './PeekReplyCards.vue'
 import { useMeetingReplay } from '../replay/meetingReplay.js'
 import { CLEAR_RECENT, clampChatHeight, fullscreen } from '../canvas/fullscreen.js'
@@ -137,6 +139,11 @@ function sender(id) {
   if (id == null) return '탈퇴한 사용자'
   return memberNames.value.get(id) ?? '이전 멤버'
 }
+
+// 말한 사람 이름. 에이전트는 who가 주인이라 payload.agent를 먼저 보고 "주인의 서비스"로 적는다.
+const agentOf = message => message.payload.agent
+const speaker = message => (isPeek(message) ? '피크' : agentOf(message) ? agentName(agentOf(message)) : sender(message.who))
+const isMine = message => isMyMessage(message, props.user.userId)
 
 const isPeek = message => props.workspaceChat && Array.isArray(message.payload.peekCards)
 const peekMention = /(?<![\p{L}\p{N}_])@피크(?![\p{L}\p{N}_])/u
@@ -418,16 +425,18 @@ onBeforeUnmount(() => {
         <template v-for="message in day.messages" :key="message.payload.messageId">
         <div v-if="firstAfter !== null && firstAfter === message.seq" class="replay-divider" role="separator">{{ pastTime }} 이후 대화</div>
         <div class="conversation-message"
-          :class="{ 'message-old': isOld(message), 'message-mine': message.who === user.userId, 'message-focus': highlighted !== null && highlighted === message.seq, 'message-after': isAfter(message),
+          :class="{ 'message-old': isOld(message), 'message-mine': isMine(message), 'message-focus': highlighted !== null && highlighted === message.seq, 'message-after': isAfter(message),
             'message-peek': isPeek(message) }"
           :data-seq="isMeeting ? message.seq : null">
-          <span v-if="message.who !== user.userId" class="chat-avatar" aria-hidden="true">
-            {{ isPeek(message) ? '피크' : sender(message.who).slice(-2) }}
+          <AgentAvatar v-if="agentOf(message)" :service="agentOf(message).serviceName" />
+          <span v-else-if="!isMine(message)" class="chat-avatar" aria-hidden="true">
+            {{ speaker(message).slice(-2) }}
           </span>
           <div class="message-content">
             <div class="message-byline">
-              <b>{{ isPeek(message) ? '피크' : sender(message.who) }}</b>
+              <b>{{ speaker(message) }}</b>
               <time :datetime="message.at">{{ timeFormat.format(new Date(message.at)) }}</time>
+              <small v-if="agentOf(message)" class="message-agent">AI 에이전트</small>
             </div>
             <button v-if="replay" type="button" class="message-bubble message-replay"
               :aria-current="highlighted === message.seq ? 'true' : null"

@@ -15,6 +15,8 @@ import ChatPanel from './ChatPanel.vue'
 import AppShell from '../app/AppShell.vue'
 import MeetingList from '../meeting/MeetingList.vue'
 import MeetingBoard from '../meeting/MeetingBoard.vue'
+import AgentDialog from '../agent/AgentDialog.vue'
+import AgentEntry from '../agent/AgentEntry.vue'
 import { fullscreen } from '../canvas/fullscreen.js'
 import './chat.css'
 
@@ -61,6 +63,7 @@ let memberRequest = 0
 const roomId = computed(() => Number(route.params.id))
 const meetingId = computed(() => route.name === 'workspace-meeting' ? Number(route.params.meetingId) : null)
 const meetingChat = ref(null)
+const agentDialog = ref(null)
 function shareMeetingText(text) {
   if (!meetingChat.value) throw new Error('회의 채팅에 연결된 뒤 다시 시도해 주세요.')
   return meetingChat.value.shareText(text)
@@ -258,6 +261,12 @@ async function openDialog(kind) {
   }
   await nextTick()
   dialog.value.showModal()
+}
+
+// 멤버 초대 창에서 AI 에이전트 창으로 넘어간다. 한 번에 창 하나만 띄운다.
+function openAgents() {
+  dialog.value.close()
+  agentDialog.value?.open()
 }
 
 async function confirmRoomAction() {
@@ -475,6 +484,8 @@ async function copyInvite() {
               {{ busy ? '만드는 중…' : '초대 링크 만들기' }}
             </button>
           </div>
+          <!-- AI 에이전트는 회의에 부르는 것이라 회의 안에서만 보인다. -->
+          <AgentEntry v-if="meetingId !== null" :key="meetingId" :meeting-id="meetingId" @open="openAgents" />
         </template>
         <template v-else-if="action === 'leave' || action === 'delete'">
           <h2 id="chat-dialog-title">{{ action === 'delete' ? '정말 팀을 삭제할까요?' : '정말 팀에서 나갈까요?' }}</h2>
@@ -510,6 +521,9 @@ async function copyInvite() {
           </div>
         </template>
       </dialog>
+      <AgentDialog v-if="meetingId !== null && auth.user" :key="meetingId" ref="agentDialog" :meeting-id="meetingId"
+        :meeting-title="meetingTitle(meetingId) ?? ''" :user-id="auth.user.userId" :is-workspace-owner="isOwner"
+        @members="openDialog('invite')" @expired="expire" />
     </div>
   </AppShell>
 </template>

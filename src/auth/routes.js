@@ -9,7 +9,9 @@ export const authRoutes = [
 ]
 
 // meta.guest가 없는 화면은 모두 로그인이 필요합니다.
+// meta.agent(에이전트 링크)만 예외입니다. 사람 로그인을 요구하지도, 확인하지도 않고 화면(AgentWebView)이 직접 막습니다.
 export async function authGuard(to, auth) {
+  if (to.meta.agent) return true
   await auth.restore()
   if (to.meta.guest) return auth.isLoggedIn ? '/' : true
   if (!auth.isLoggedIn) {
