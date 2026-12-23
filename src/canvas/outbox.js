@@ -46,15 +46,24 @@ export function createOutbox({ send, newOpId }) {
       if (waitsForLink(op.changes)) return null
       return { ...body, type: 'ELEMENT_UPDATE', data: wireLinks(op.changes) }
     }
+    if (op.undoCreate) body.undoCreate = true
     return { ...body, type: 'ELEMENT_DELETE' }
   }
 
   function flush() {
     if (!connected) return
     const held = new Set() // 앞선 편집이 기다리는 요소. 뒤 편집이 먼저 가서 순서가 바뀌지 않게 같이 기다린다.
+    let deletingArrow = false
     for (const entry of entries) {
       if (entry.seq != null) continue
+      const { op } = entry
       const target = resolveId(entry.tempId ?? entry.op.id)
+      // 같이 고른 화살표의 삭제가 확정된 뒤 도형을 지운다. 먼저 연결을 끊으면 화살표 버전이 바뀐다.
+      if (op.kind === 'delete' && !op.deletesArrow && deletingArrow) {
+        held.add(target)
+        continue
+      }
+      if (op.deletesArrow) deletingArrow = true
       if (held.has(target)) continue
       entry.body ??= bodyFor(entry)
       if (!entry.body) held.add(target)
@@ -147,6 +156,9 @@ export function createOutbox({ send, newOpId }) {
     resolveId,
     hasPendingUpdate(id) {
       return entries.some(({ op }) => op.kind === 'update' && resolveId(op.id) === resolveId(id))
+    },
+    get hasPendingDelete() {
+      return entries.some(({ op }) => op.kind === 'delete')
     },
     get size() {
       return entries.length

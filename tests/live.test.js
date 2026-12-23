@@ -152,6 +152,27 @@ test('다른 사람이 지운 요소를 고치면 실패 응답으로 내 편집
   assert.deepEqual(store.order, [])
 })
 
+test('함께 고른 화살표의 삭제 응답을 받은 뒤 도형 삭제를 보내고, 만들기 되돌리기를 구분한다', () => {
+  const { sent, outbox } = setup()
+  outbox.setConnected(true)
+  outbox.push({ kind: 'delete', id: '100', baseVersion: 0, deletesArrow: true })
+  outbox.push({ kind: 'delete', id: '101', baseVersion: 2, undoCreate: true })
+  assert.deepEqual(sent, [
+    { type: 'ELEMENT_DELETE', clientOperationId: 'op1', elementId: 100, baseVersion: 0 },
+  ])
+  assert.equal(outbox.hasPendingDelete, true)
+
+  outbox.ack({ clientOperationId: 'op1', event: { seq: 1 } })
+  assert.deepEqual(sent[1], {
+    type: 'ELEMENT_DELETE', clientOperationId: 'op2', elementId: 101, baseVersion: 2, undoCreate: true,
+  })
+  const error = { code: 'ERR_ELEMENT_CREATION_CHANGED' }
+  outbox.ack({ clientOperationId: 'op2', error })
+  assert.equal(outbox.hasPendingDelete, true)
+  outbox.settle(1)
+  assert.equal(outbox.hasPendingDelete, false)
+})
+
 test('생성이 실패하면 그 요소에 딸린 확정 전 편집도 함께 뺀다', () => {
   const { sent, outbox, view } = setup()
   outbox.setConnected(true)

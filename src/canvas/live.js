@@ -223,6 +223,11 @@ export function useLiveCanvas({ meetingId, workspaceId, store, token, me }) {
       showNotice('이 요소를 저장하고 있어요. 잠시 후 다시 시도해 주세요.')
       return false
     },
+    canUndoRedo() {
+      if (!outbox.hasPendingDelete) return true
+      showNotice('삭제를 확인하고 있어요. 잠시 후 다시 시도해 주세요.')
+      return false
+    },
     cursors,
     strokes,
     moveCursor(p) {
