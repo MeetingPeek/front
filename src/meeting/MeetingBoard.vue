@@ -12,7 +12,10 @@ import AgentAvatar from '../agent/AgentAvatar.vue'
 import { nicknameInitials } from '../app/nickname.js'
 import { agentName, stackAgents } from '../agent/agents.js'
 import { useMeetingAgents } from '../agent/store.js'
+import { narrow } from '../app/narrow.js'
+import PeekAvatar from '../chat/PeekAvatar.vue'
 import { getMeeting, saveMeetingMinutes } from './api.js'
+import { useMeetingTabs } from './meetingTabs.js'
 import './meeting.css'
 
 const props = defineProps({
@@ -35,6 +38,8 @@ const error = ref(null)
 const replay = useMeetingReplay(props.meetingId)
 const peek = usePeek(props.meetingId)
 const ready = computed(() => meeting.value && !loading.value && !error.value)
+// 휴대폰에서는 보드, 채팅, 피크 중 하나만 크게 보여 준다(meetingTabs.js). 넓은 화면에서는 tab이 null이다.
+const { tab, pick, unread } = useMeetingTabs({ replay, peek, userId: props.userId, narrow })
 provide('meetingMinutes', {
   saved: computed(() => meeting.value?.minutes),
   async save(content) {
@@ -120,7 +125,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="meeting-board" aria-label="회의 보드">
+  <section class="meeting-board" :class="tab && ['meeting-tabbed', 'tab-' + tab]" aria-label="회의 보드">
     <header class="meeting-board-heading">
       <RouterLink :to="{ name: 'workspace-chat', params: { id: roomId } }" class="meeting-crumb" title="회의 목록으로">
         <ChatIcon name="back" />{{ roomName || '회의 목록' }}
@@ -145,8 +150,19 @@ onBeforeUnmount(() => {
       <button v-if="error.status !== 404" type="button" class="chat-outline" @click="load">다시 불러오기</button>
     </div>
     <section v-else-if="meeting" class="workspace-canvas" aria-label="캔버스">
-      <CanvasView :workspace-id="roomId" :meeting-id="meeting.meetingId" :user-id="userId" :members="members" />
+      <CanvasView :workspace-id="roomId" :meeting-id="meeting.meetingId" :user-id="userId" :members="members" :mini="tab === 'chat'" />
+      <!-- 채팅 탭 위의 작은 보드: 메시지를 누르면 당시 보드가 여기 보이고, 누르면 보드 탭으로 간다. -->
+      <button v-if="tab === 'chat'" type="button" class="mini-board-open" aria-label="보드 크게 보기" @click="pick('board')" />
     </section>
   </section>
-  <slot v-if="ready" name="chat" :meeting="meeting" />
+  <slot v-if="ready" name="chat" :meeting="meeting" :stowed="tab === 'board' || tab === 'peek'" />
+  <nav v-if="ready && tab" class="meeting-tabs" aria-label="회의 화면 전환">
+    <button type="button" :aria-pressed="tab === 'board'" @click="pick('board')"><ChatIcon name="board" />보드</button>
+    <button type="button" :aria-pressed="tab === 'chat'" :aria-label="unread ? `채팅, 새 메시지 ${unread}개` : null" @click="pick('chat')">
+      <ChatIcon name="chat" />채팅<span v-if="unread" class="meeting-tab-badge" aria-hidden="true">{{ unread > 99 ? '99+' : unread }}</span>
+    </button>
+    <button type="button" :aria-pressed="tab === 'peek'" :aria-label="peek.calling ? `피크, 못 본 변경 ${peek.missed.length}개` : null" @click="pick('peek')">
+      <PeekAvatar />피크<span v-if="peek.calling" class="meeting-tab-badge dot" aria-hidden="true" />
+    </button>
+  </nav>
 </template>

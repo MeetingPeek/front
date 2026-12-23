@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ZOOM, centerAt, centerOn, contentBox, edgeMarker, fitView, panBy, toScreen, toWorld, wheelFactor, zoomAt, zoomTo } from '../src/canvas/camera.js'
+import { ZOOM, centerAt, centerOn, contentBox, edgeMarker, fitView, panBy, pinch, toScreen, toWorld, wheelFactor, zoomAt, zoomTo } from '../src/canvas/camera.js'
 
 test('화면 점을 보드 좌표로 바꾼다. 음수 좌표도 그대로 쓴다', () => {
   const cam = { x: 300, y: 200, z: 2 }
@@ -121,4 +121,31 @@ test('확대·축소 버튼은 화면 가운데를 기준으로 하고 한계를
   assert.deepEqual(toWorld(zoomed, 400, 300), toWorld(cam, 400, 300))
   assert.equal(zoomTo(cam, 99, 800, 600).z, ZOOM.max)
   assert.equal(zoomTo(cam, 0, 800, 600).z, ZOOM.min)
+})
+
+test('두 손가락으로 벌리면 손가락 아래 보드 위치가 손가락을 따라온다', () => {
+  const cam = { x: 30, y: -20, z: 0.8 }
+  const from = [{ x: 100, y: 200 }, { x: 200, y: 200 }]
+  const to = [{ x: 60, y: 260 }, { x: 260, y: 260 }]
+  const next = pinch(cam, from, to)
+  assert.ok(Math.abs(next.z - 1.6) < 1e-9)
+  from.forEach((p, i) => {
+    const before = toWorld(cam, p.x, p.y)
+    const after = toWorld(next, to[i].x, to[i].y)
+    assert.ok(Math.hypot(after.x - before.x, after.y - before.y) < 1e-9)
+  })
+})
+
+test('두 손가락을 나란히 끌면 배율은 그대로 두고 옮기기만 한다', () => {
+  const cam = { x: 0, y: 0, z: 1 }
+  const next = pinch(cam, [{ x: 100, y: 100 }, { x: 200, y: 100 }], [{ x: 130, y: 60 }, { x: 230, y: 60 }])
+  assert.deepEqual(next, { x: 30, y: -40, z: 1 })
+})
+
+test('두 손가락 확대도 배율 범위를 넘지 않고, 손가락이 겹쳐도 값이 깨지지 않는다', () => {
+  const cam = { x: 0, y: 0, z: 1 }
+  const near = [{ x: 100, y: 100 }, { x: 100, y: 100 }]
+  const far = [{ x: 0, y: 100 }, { x: 900, y: 100 }]
+  assert.equal(pinch(cam, near, far).z, ZOOM.max)
+  assert.equal(pinch(cam, far, near).z, ZOOM.min)
 })

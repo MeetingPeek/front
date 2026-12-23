@@ -186,7 +186,7 @@ const friendLabel = () => (notification.badgeCount ? `친구, 받은 요청 ${no
         <UserAvatar :name="auth.displayName" me /><SlideName class="profile-name">{{ auth.displayName }}</SlideName>
       </button>
     </header>
-    <main>
+    <main :class="{ 'in-meeting': route.name === 'workspace-meeting' }">
       <ChatRail :rooms="roomStore.rooms" :selected-room-id="selectedRoomId" @workspace-open="seeWorkspaceActivity">
         <template #workspaceAction="{ expanded }">
           <button type="button" class="rail-item rail-action" data-slide-host aria-label="워크스페이스 만들기"

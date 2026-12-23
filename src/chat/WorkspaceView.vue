@@ -392,9 +392,9 @@ async function copyInvite() {
             :room-id="roomId" :room-name="room.name" :meeting-id="meetingId" :token="auth.token" :user-id="auth.user.userId" :members="members"
             :share-text="shareMeetingText"
             @expired="expire" @workspace-changed="refreshWorkspace" @invite="openDialog('invite')">
-            <template #chat="{ meeting }">
+            <template #chat="{ meeting, stowed }">
               <ChatPanel ref="meetingChat" title="회의 채팅" :room-id="roomId" :meeting-id="meeting.meetingId"
-                :user="auth.user" :token="auth.token" :members="members"
+                :user="auth.user" :token="auth.token" :members="members" :stowed="stowed"
                 @expired="expire" @room-event="onRoomEvent"
                 @room-unavailable="router.replace(roomLocation(roomId))" />
             </template>

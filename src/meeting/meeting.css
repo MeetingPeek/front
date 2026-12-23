@@ -100,3 +100,47 @@
   .chat-app .meeting-board-heading h2 { font-size: 16px; }
   .meeting-members .chat-avatar { display: none; }
 }
+
+/* 휴대폰 회의 화면: 보드, 채팅, 피크를 아래 탭으로 나눈다(meetingTabs.js). 좁을 때만 .meeting-tabbed가 붙는다. */
+.meeting-tabs { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 6px 8px max(6px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: white; }
+.chat-app .meeting-tabs button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 6px; border: 2px solid transparent; border-radius: 12px; background: none; color: var(--muted); font-size: 14px; font-weight: 700; }
+.chat-app .meeting-tabs button[aria-pressed="true"] { border-color: var(--ink); background: var(--sun); color: var(--ink); }
+.meeting-tabs button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.meeting-tabs .peek-avatar { width: 22px; height: 22px; }
+.meeting-tab-badge { min-width: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--badge); color: white; font-size: 11px; line-height: 18px; text-align: center; }
+.meeting-tab-badge.dot { min-width: 9px; width: 9px; height: 9px; padding: 0; }
+.workspace-board-open .conversation-panel.stowed { display: none; }
+/* 화면 아래에 뜨는 알림이 탭을 가리지 않게 올린다 */
+.app:has(.meeting-tabs) .toast { bottom: 76px; }
+
+/* 보드 탭: 피크는 탭으로 갔으니 보드에서는 그림을 빼고, 못 본 변경 말풍선만 복기 바 위에 남긴다 */
+.meeting-tabbed .canvas-page.replay .helper { position: static; }
+.meeting-tabbed .canvas-page.replay .mascot { display: none; }
+.meeting-tabbed .canvas-page.replay .timeline { width: calc(100% - 20px); }
+.meeting-tabbed .canvas-page .peek-call { z-index: 3; left: 10px; bottom: 87px; }
+.meeting-tabbed .canvas-page .timeline-tucked .peek-call { bottom: 30px; }
+
+/* 도구 열 개가 옆으로 밀지 않아도 한 줄에 다 보이게 한다 */
+.meeting-tabbed .canvas-page .tools[role=toolbar] { gap: 0; max-width: calc(100% - 16px); padding: 4px; }
+.meeting-tabbed .canvas-page .tools[role=toolbar] button { min-width: 32px; }
+
+/* 피크 탭: 위로 보드가 조금 보이는 큰 창. 보드를 누르면 닫힌다 */
+.meeting-tabbed .canvas-page .peek-panel { z-index: 6; top: 24%; right: 0; bottom: 0; width: auto; max-height: none; border-width: 2px 0 0; border-radius: 20px 20px 0 0; box-shadow: none; transform-origin: center bottom; }
+.meeting-tabbed .peek-panel::after { content: none; }
+.meeting-tabbed.tab-peek .canvas > :is(.keys, .tools, .style-bar, .corner) { display: none; }
+.meeting-tabbed.tab-peek .canvas > .peek-strip { top: 12px; }
+
+/* 채팅 탭: 위에 보드 전체를 작게 보여 주고 나머지는 채팅 */
+.workspace-board-open .meeting-board.tab-chat { flex: none; }
+.tab-chat .workspace-canvas { flex: none; height: clamp(120px, 22dvh, 190px); }
+.tab-chat .canvas > :not(.viewport, .history-bar, .empty) { display: none; }
+.tab-chat .viewport :is(.handle, .el-restore, .el-pop, .canvas-proofread) { display: none; }
+.chat-app .mini-board-open { position: absolute; inset: 0; z-index: 1; width: 100%; padding: 0; border: 0; border-radius: 0; background: none; }
+.mini-board-open:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
+.tab-chat .canvas-page .tools.history-bar { top: auto; bottom: 8px; padding: 2px; border-radius: 11px; font-size: 13px; }
+.tab-chat .canvas-page .tools.history-bar small { display: none; }
+.tab-chat .canvas-page .tools.history-bar button { height: 30px; padding: 0 10px; border-width: 1.5px; }
+.tab-chat .workspace-canvas .empty { top: 50%; translate: -50% -50%; }
+.tab-chat ~ .conversation-panel .conversation-heading:not(:has(.connection-status)) { display: none; }
+/* 자판이 올라와 화면이 낮아지면 작은 보드를 접어 채팅 자리를 지킨다 */
+@media (max-height: 560px) { .tab-chat .workspace-canvas { display: none; } }

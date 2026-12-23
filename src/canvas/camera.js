@@ -23,6 +23,16 @@ export function zoomAt(cam, sx, sy, factor) {
   return { x: sx - (sx - cam.x) * k, y: sy - (sy - cam.y) * k, z }
 }
 
+// 두 손가락 확대와 이동. from, to: 두 손가락의 처음 위치와 지금 위치([점, 점], 화면 좌표), cam: 처음의 화면.
+// 손가락 아래에 있던 보드 위치가 손가락을 따라오도록, 벌린 만큼 키우고 가운데가 움직인 만큼 옮긴다.
+export function pinch(cam, from, to) {
+  const gap = ([a, b]) => Math.max(1, Math.hypot(b.x - a.x, b.y - a.y))
+  const middle = ([a, b]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+  const start = middle(from)
+  const now = middle(to)
+  return panBy(zoomAt(cam, start.x, start.y, gap(to) / gap(from)), now.x - start.x, now.y - start.y)
+}
+
 // 휠 한 번의 확대 배율. 트랙패드 핀치처럼 작은 값이 여러 번 와도 부드럽게 커진다.
 export const wheelFactor = deltaY => Math.exp(-Math.max(-100, Math.min(100, deltaY)) * 0.002)
 

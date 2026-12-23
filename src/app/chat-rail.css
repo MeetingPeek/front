@@ -106,6 +106,8 @@
   .workspace-rail { --rail-width: 54px; --tile: 36px; }
   .workspace-rail.expanded { --rail-width: 168px; }
   .workspace-tile:not(.direct-tile) { border-radius: 10px; }
+  /* 회의 중에는 보드와 채팅이 폭을 다 쓴다. 회의에서 나오면 다시 보인다. */
+  .in-meeting .workspace-rail { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .workspace-rail, .rail-toggle { transition: none; }
