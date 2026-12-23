@@ -1,6 +1,6 @@
 <script setup>
 // 보드 위의 점선 초안. 끌어서 옮기고, X로 빼고, 메모와 텍스트는 더블클릭해 고친다. 나에게만 보인다(boardPlan.js).
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import CanvasElement from '../canvas/CanvasElement.vue'
 import { arrowFromPoints, pathData } from '../canvas/ops.js'
 import { arrowHead, isWriting, textStyle } from '../canvas/render.js'
@@ -10,6 +10,7 @@ import PeekIcon from './PeekIcon.vue'
 const props = defineProps({
   meetingId: { type: Number, required: true },
   zoom: { type: Number, required: true },
+  pinching: Boolean, // 두 손가락으로 확대하는 중
 })
 const plan = useBoardPlan(props.meetingId)
 const editing = ref(null) // { draftId, text }
@@ -30,11 +31,13 @@ const lines = computed(() => {
   })
 })
 
+let stopDrag = null
 function startDrag(e, { draftId, x, y }) {
   if (e.button !== 0 || e.target.closest('button, textarea')) return
   const move = m => plan.moveDraft(draftId,
     Math.round(x + (m.clientX - e.clientX) / props.zoom), Math.round(y + (m.clientY - e.clientY) / props.zoom))
-  const stop = () => {
+  const stop = stopDrag = () => {
+    stopDrag = null
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', stop)
     window.removeEventListener('pointercancel', stop)
@@ -43,6 +46,9 @@ function startDrag(e, { draftId, x, y }) {
   window.addEventListener('pointerup', stop)
   window.addEventListener('pointercancel', stop)
 }
+
+// 두 번째 손가락이 닿으면 초안은 놓고 화면만 확대한다.
+watch(() => props.pinching, on => { if (on) stopDrag?.() }, { flush: 'sync' })
 
 async function startEdit(draft) {
   if (!isWriting(draft) || editing.value?.draftId === draft.draftId) return

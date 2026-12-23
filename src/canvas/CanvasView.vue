@@ -16,7 +16,7 @@ import { layerChanges, stacked, topZ } from './layers.js'
 import { SNAP_PX, anchorsNear, canSnapTo, nearestAnchor } from './snap.js'
 import { LINKS, detachChanges, followLinks, moveChanges } from './links.js'
 import { boxFrom, hitBox, toggle } from './selection.js'
-import { ZOOM, ZOOM_STEP, centerAt, centerOn, contentBox, edgeMarker, fitView, panBy, toScreen, toWorld, wheelFactor, zoomAt, zoomTo } from './camera.js'
+import { ZOOM, ZOOM_STEP, centerAt, centerOn, contentBox, edgeMarker, fitView, panBy, pinch, toScreen, toWorld, wheelFactor, zoomAt, zoomTo } from './camera.js'
 import CanvasToolbar from './CanvasToolbar.vue'
 import CanvasElement from './CanvasElement.vue'
 import CanvasTableEditor from './CanvasTableEditor.vue'
@@ -48,6 +48,8 @@ const props = defineProps({
   meetingId: { type: Number, default: null },
   // 회의 멤버. 복기 타임라인과 변경 이력에 이름을 붙인다.
   members: { type: Array, default: () => [] },
+  // 휴대폰 채팅 탭 위의 작은 보드. 보드 전체가 들어오게 맞춰 보여 주기만 한다(조작은 덮은 버튼이 막는다).
+  mini: Boolean,
 })
 const auth = useAuthStore()
 const live = props.meetingId == null ? null : useLiveCanvas({
@@ -327,14 +329,18 @@ function toggleFullscreen() {
 const onFullscreenChange = () => syncFullscreen()
 // 복기 바 숨기기. 처음에는 떠 있다.
 const tucked = ref(false)
+// 작은 보드는 보는 위치(cam)를 건드리지 않고 따로 맞춘다. 보드 탭으로 돌아가면 보던 자리 그대로다.
+const view = computed(() => (props.mini
+  ? fitView(contentBox(shown.value), size.value.width, size.value.height, { top: 12, right: 12, bottom: past.value ? 52 : 12, left: 12 })
+  : cam.value))
 const boardStyle = computed(() => ({
-  transform: `translate(${cam.value.x}px, ${cam.value.y}px) scale(${cam.value.z})`,
-  '--z': cam.value.z,
+  transform: `translate(${view.value.x}px, ${view.value.y}px) scale(${view.value.z})`,
+  '--z': view.value.z,
 }))
 // 점 무늬도 보드와 같이 움직이고 커진다.
 const dotsStyle = computed(() => ({
-  backgroundPosition: `${cam.value.x}px ${cam.value.y}px`,
-  backgroundSize: `${21 * cam.value.z}px ${21 * cam.value.z}px`,
+  backgroundPosition: `${view.value.x}px ${view.value.y}px`,
+  backgroundSize: `${21 * view.value.z}px ${21 * view.value.z}px`,
 }))
 // 파란 친구 자세 (프로토타입 pose()): 실시간이면 졸고, 과거면 회중시계, 넘기는 동안은 그쪽을 본다.
 const playing = ref(false)
@@ -589,13 +595,14 @@ function onEditorKeydown(e) {
 
 // 빈 곳을 끌면 화면을 옮긴다(프로토타입 단축키 도움말 "빈 곳 드래그, 휠: 화면 이동"). 끝이 없다.
 const pan = ref(null)
+let stopPan = null
 function startPan(e) {
   pan.value = { x: e.clientX, y: e.clientY, cam: cam.value }
   const move = m => {
     cam.value = panBy(pan.value.cam, m.clientX - pan.value.x, m.clientY - pan.value.y)
   }
-  const up = () => {
-    pan.value = null
+  const up = stopPan = () => {
+    pan.value = stopPan = null
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
     window.removeEventListener('pointercancel', up)
@@ -626,6 +633,96 @@ function startMarquee(e) {
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
   window.addEventListener('pointercancel', up)
+}
+
+// 두 손가락: 확대와 이동. 모든 도구와 과거 보드에서 된다.
+// 한 손가락 조작은 누르는 순간 시작하므로, 두 번째 손가락이 닿으면 하던 것을 저장하지 않고 취소한다.
+// 누르자마자 만들거나 지우는 도구는 되돌릴 수 없으므로, 손가락을 떼거나 끌기 시작할 때까지 기다린다(held).
+const HOLD_TOOLS = ['memo', 'text', 'table', 'eraser']
+const HOLD_SLOP = 8
+const touches = new Map() // pointerId -> 화면 좌표
+const pinching = ref(false)
+let pinchFrom = null // { cam, points }
+let held = null
+let selectedBefore = []
+
+function touchPoints() {
+  const r = viewport.value.getBoundingClientRect()
+  return [...touches.values()].slice(0, 2).map(p => ({ x: p.x - r.left, y: p.y - r.top }))
+}
+
+// 캔버스보다 먼저(capture) 받아서, 두 번째 손가락부터는 도구로 보내지 않는다.
+function onTouchDown(e) {
+  if (e.pointerType !== 'touch' || e.target.closest('.el-pop, .canvas-proofread')) return
+  if (!touches.size) {
+    selectedBefore = past.value ? [...replay.selectedIds] : [...sel.value]
+    window.addEventListener('pointermove', onTouchMove)
+    window.addEventListener('pointerup', onTouchUp)
+    window.addEventListener('pointercancel', onTouchUp)
+  }
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (touches.size < 2) return
+  e.stopPropagation()
+  e.preventDefault()
+  if (!pinching.value) cancelAction()
+  startPinch()
+}
+
+function startPinch() {
+  touched = true
+  gliding.value = false
+  pinching.value = true
+  pinchFrom = { cam: cam.value, points: touchPoints() }
+}
+
+function onTouchMove(e) {
+  if (!touches.has(e.pointerId)) return
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (pinching.value) cam.value = pinch(pinchFrom.cam, pinchFrom.points, touchPoints())
+  else if (held && Math.hypot(e.clientX - held.clientX, e.clientY - held.clientY) > HOLD_SLOP) releaseHeld()
+}
+
+function onTouchUp(e) {
+  if (!touches.delete(e.pointerId)) return
+  if (!touches.size) stopTouches()
+  if (held) {
+    // 끌지 않고 뗐다: 그 자리를 누른 것으로 친다. 브라우저가 취소했으면 버린다.
+    if (e.type === 'pointerup') {
+      releaseHeld()
+      onPointerUp()
+    }
+    held = null
+  }
+  if (!pinching.value) return
+  if (touches.size > 1) return startPinch()
+  pinching.value = false
+  // 한 손가락이 남으면 이어서 화면을 옮긴다.
+  const [rest] = touches.values()
+  if (rest) startPan({ clientX: rest.x, clientY: rest.y })
+}
+
+function releaseHeld() {
+  const e = held
+  held = null
+  press(e)
+}
+
+function stopTouches() {
+  window.removeEventListener('pointermove', onTouchMove)
+  window.removeEventListener('pointerup', onTouchUp)
+  window.removeEventListener('pointercancel', onTouchUp)
+}
+
+// 한 손가락으로 하던 것을 저장하지 않고 그만둔다. 고른 것도 누르기 전으로 돌린다.
+function cancelAction() {
+  window.removeEventListener('pointermove', onPointerMove)
+  window.removeEventListener('pointerup', onPointerUp)
+  window.removeEventListener('pointercancel', onPointerUp)
+  stopPan?.()
+  if (draft.value?.type === 'stroke') live?.cancelStroke()
+  held = snap.value = resize.value = drag.value = draft.value = menu.value = null
+  if (past.value) replay.select(selectedBefore)
+  else if (tool.value === 'select') sel.value = selectedBefore
 }
 
 const adding = e => e.ctrlKey || e.metaKey || e.shiftKey
@@ -661,6 +758,12 @@ function onPointerDown(e) {
     replay.select([])
     return startPan(e)
   }
+  if (e.pointerType === 'touch' && HOLD_TOOLS.includes(tool.value)) held = e
+  else press(e)
+}
+
+// 지금 도구로 누른 자리에서 시작한다.
+function press(e) {
   commitEdit()
 
   const p = toBoard(e)
@@ -729,7 +832,7 @@ function onPointerDown(e) {
 function onBoardPointerMove(e) {
   if (live) live.moveCursor(toBoard(e))
   // 화살표를 그리기 전에도 어디에 붙을지 보여 준다.
-  if (tool.value === 'arrow' && !past.value && !draft.value) snapped(toBoard(e), e)
+  if (tool.value === 'arrow' && !past.value && !draft.value && !pinching.value) snapped(toBoard(e), e)
 }
 
 function onPointerMove(e) {
@@ -955,6 +1058,7 @@ function restore() {
 
 // 우클릭 메뉴(프로토타입과 같다): 과거 보드는 "현재로 가져오기", 실시간 보드는 "변경 이력 보기", "맨 앞으로", "맨 뒤로", "삭제".
 function onContextMenu(e) {
+  if (pinching.value) return e.preventDefault()
   const id = hitId(e.target)
   if (!id || !replay) return
   e.preventDefault()
@@ -1032,6 +1136,7 @@ onBeforeUnmount(() => {
   sizeObserver?.disconnect()
   clearTimeout(glideTimer)
   clearTimeout(glanceTimer)
+  stopTouches()
   onPointerUp()
 })
 
@@ -1148,6 +1253,7 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
         ref="viewport"
         class="viewport"
         :class="[past ? 'locked' : `tool-${tool}`, { panning: pan }]"
+        @pointerdown.capture="onTouchDown"
         @pointerdown="onPointerDown"
         @pointermove="onBoardPointerMove"
         @pointerleave="!draft && !resize && (snap = null)"
@@ -1172,7 +1278,7 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
               : { selected: tool === 'select' && isSelected(el.id) }"
           />
 
-          <BoardDrafts v-if="boardPlan?.drafts.length && !past" :meeting-id="meetingId" :zoom="cam.z" />
+          <BoardDrafts v-if="boardPlan?.drafts.length && !past" :meeting-id="meetingId" :zoom="cam.z" :pinching="pinching" />
 
           <!-- 고른 과거 요소의 작은 "현재로 가져오기" 버튼 (프로토타입 el-history) -->
           <button v-if="restoreSpot" type="button" class="el-restore" :style="restoreSpot"

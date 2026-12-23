@@ -104,9 +104,9 @@ function closeByKey() {
   peek.close()
   helper.value?.querySelector('.mascot')?.focus()
 }
-// 패널 밖을 누르면 닫는다.
+// 패널 밖을 누르면 닫는다. 휴대폰의 아래 탭(MeetingBoard)은 스스로 여닫으므로 뺀다.
 function onPointerDown(e) {
-  if (peek.open && !helper.value?.contains(e.target)) peek.close()
+  if (peek.open && !helper.value?.contains(e.target) && !e.target.closest?.('.meeting-tabs')) peek.close()
 }
 // 넣기와 되돌리기 결과는 잠시만 띄운다. 그 뒤에도 말이나 피크 화면에서 되돌릴 수 있다.
 const FEEDBACK_TIME = 10_000

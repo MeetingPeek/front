@@ -16,6 +16,7 @@ import PeekReplyCards from './PeekReplyCards.vue'
 import { PeekText } from './peekReply.js'
 import { useMeetingReplay } from '../replay/meetingReplay.js'
 import { CLEAR_RECENT, clampChatHeight, fullscreen } from '../canvas/fullscreen.js'
+import { narrow } from '../app/narrow.js'
 
 const props = defineProps({
   title: { type: String, default: '공용 채팅' },
@@ -25,6 +26,8 @@ const props = defineProps({
   user: { type: Object, required: true },
   members: { type: Array, required: true },
   workspaceChat: Boolean,
+  // 휴대폰 회의 화면에서 다른 탭을 보는 동안. 화면에서만 숨기고 연결과 받은 메시지는 그대로 둔다.
+  stowed: Boolean,
 })
 const emit = defineEmits(['expired', 'room-event', 'room-unavailable', 'latest'])
 const messages = ref(new Map())
@@ -91,7 +94,8 @@ const saved = (() => {
   try { return JSON.parse(localStorage.getItem(FLOAT_KEY)) ?? {} } catch { return {} }
 })()
 const clear = ref(Boolean(saved.clear))
-const floating = computed(() => isMeeting.value && fullscreen.value)
+// 휴대폰에서는 띄우지 않는다. 보드를 덮어서, 전체화면에서도 채팅 탭(MeetingBoard)을 쓴다.
+const floating = computed(() => isMeeting.value && fullscreen.value && !narrow.value)
 const floatHeight = ref(Number(saved.height) || 440)
 const panel = ref(null)
 // 투명 모드에서 최근 메시지만 남기는 건 채팅을 맨 아래(최신)에 두고 있을 때뿐이다. 위로 올려 읽는 중이면 그 자리를 그대로 둔다.
@@ -175,7 +179,10 @@ function merge(events) {
   while (pendingSequences.delete(lastMeetingSeq + 1)) lastMeetingSeq++
 }
 
+// 숨은 동안에는 크기를 잴 수 없으므로 숨기 직전 위치로 답한다.
+let stowedAt = props.stowed ? { bottom: true, top: 0 } : null
 function nearBottom() {
+  if (stowedAt) return stowedAt.bottom
   const el = log.value
   return !el || el.scrollHeight - el.scrollTop - el.clientHeight < 72
 }
@@ -185,6 +192,20 @@ async function jumpToLatest() {
   if (log.value) log.value.scrollTop = log.value.scrollHeight
   showLatest.value = false
 }
+
+// 숨기 전에 맨 아래였으면 다시 볼 때도 맨 아래(그사이 온 메시지까지)를, 위로 올려 읽던 중이면 그 자리를 보여 준다.
+// 과거 시점을 보는 중이면 그 시점의 메시지로 맞춘다.
+watch(() => props.stowed, on => {
+  if (on) stowedAt = { bottom: atBottom.value, top: log.value?.scrollTop ?? 0 }
+}, { flush: 'pre' })
+watch(() => props.stowed, on => {
+  if (on || !stowedAt) return
+  const { bottom, top } = stowedAt
+  stowedAt = null
+  if (highlighted.value != null) showHighlighted('auto')
+  else if (bottom) void jumpToLatest()
+  else if (log.value) log.value.scrollTop = top
+}, { flush: 'post' })
 
 function handleHistoryError(error) {
   if (error.status === 401) emit('expired')
@@ -379,10 +400,13 @@ onMounted(() => {
 })
 
 // 타임라인을 움직이면 강조된 메시지가 보이도록 채팅을 따라 내린다.
+function showHighlighted(behavior = 'smooth') {
+  log.value?.querySelector(`[data-seq="${highlighted.value}"]`)?.scrollIntoView({ block: 'nearest', behavior })
+}
 watch(highlighted, async seq => {
   if (seq == null) return
   await nextTick()
-  log.value?.querySelector(`[data-seq="${seq}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  showHighlighted()
 })
 
 onBeforeUnmount(() => {
@@ -394,7 +418,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section ref="panel" class="conversation-panel"
-    :class="{ ready: draft.trim(), 'chat-floating': floating, 'chat-clear': floating && clear }"
+    :class="{ stowed, ready: draft.trim(), 'chat-floating': floating, 'chat-clear': floating && clear }"
     :style="floating ? { '--float-h': floatHeight + 'px' } : null" :aria-label="title">
     <header class="conversation-heading" data-slide-host>
       <h2><ChatIcon name="chat" /><SlideName>{{ title }}</SlideName></h2>
