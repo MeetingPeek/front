@@ -1,9 +1,10 @@
 <script setup>
 // 회의 캔버스 왼쪽 아래 피크와 패널, 위쪽 근거 띠. 화면 내용은 views.js에 등록된 컴포넌트가 채운다.
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import MeetingMascot from '../replay/MeetingMascot.vue'
 import { useMeetingReplay } from '../replay/meetingReplay.js'
+import { QUESTION_MAX, commandView, useAsk } from './ask.js'
 import PeekIcon from './PeekIcon.vue'
 import { usePeek } from './store.js'
 import { VIEWS } from './views.js'
@@ -17,26 +18,51 @@ const props = defineProps({
   describe: { type: Function, required: true },
 })
 const peek = usePeek(props.meetingId)
+const ask = useAsk(props.meetingId)
 const replay = useMeetingReplay(props.meetingId)
 const route = useRoute()
 const helper = ref(null)
 const panel = ref(null)
 const busy = ref(false)
+const input = ref(null)
+const question = ref('')
+const menuViews = VIEWS.filter(view => !view.hidden)
 const current = computed(() => VIEWS.find(view => view.id === peek.view) ?? null)
 const face = computed(() => {
   if (peek.open) return busy.value ? 'reading' : 'done'
   return props.pose === 'sleep' && peek.calling ? 'awake' : props.pose
 })
 const sourceEvent = computed(() => (peek.source ? replay.events[peek.source.seq - 1] ?? null : null))
+// 근거에 설명 글자가 없을 때 회의 기록에서 대신 읽는다.
+provide('peekDescribeSource', ({ seq }) => {
+  const event = replay.events[seq - 1]
+  return event ? props.describe(event) : '회의 기록'
+})
 const fromCommon = computed(() => route.query.from === 'common' && replay.active && replay.current)
 
 watch(() => [peek.open, peek.view], async ([open]) => {
   if (!open) busy.value = false
   else {
     await nextTick()
-    panel.value?.focus({ preventScroll: true })
+    // 아래 입력창에서 물었으면 이어서 쓸 수 있게 그대로 둔다.
+    if (document.activeElement !== input.value) panel.value?.focus({ preventScroll: true })
   }
 }, { immediate: true }) // 회의 목록에서 캐치업을 바로 열고 들어올 수도 있다
+
+// 명확한 실행 명령이면 그 화면으로, 나머지는 모두 질문으로 보낸다.
+function submit() {
+  const text = question.value.trim()
+  if (!text || ask.loading) return
+  const view = commandView(text)
+  if (!view) void ask.ask(text)
+  question.value = ''
+  input.value?.focus()
+  peek.show(view ?? 'ask')
+}
+// 한글 조합 중 엔터는 글자 확정용
+function onEnter(e) {
+  if (e.isComposing || e.keyCode === 229) e.preventDefault()
+}
 
 function closeByKey() {
   peek.close()
@@ -70,12 +96,17 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
           v-bind="current.props"
           @busy="value => (busy = value)" />
         <template v-else>
-          <button v-for="view in VIEWS" :key="view.id" type="button" class="peek-menu" @click="peek.show(view.id)">
+          <button v-for="view in menuViews" :key="view.id" type="button" class="peek-menu" @click="peek.show(view.id)">
             <PeekIcon :d="view.icon" />
             <span><b>{{ view.title }}</b><small>{{ view.note(peek) }}</small></span>
           </button>
         </template>
       </div>
+      <form class="peek-ask" @submit.prevent="submit">
+        <input ref="input" v-model="question" aria-label="피크에게 질문" placeholder="피크에게 물어보기" :maxlength="QUESTION_MAX"
+          autocomplete="off" required @keydown.enter="onEnter">
+        <button type="submit" aria-label="물어보기" title="물어보기" :disabled="ask.loading"><PeekIcon d="M12 20V4m-7 7 7-7 7 7" /></button>
+      </form>
     </section>
   </div>
   <div v-if="peek.tour" class="peek-strip" role="status">
