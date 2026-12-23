@@ -1,7 +1,10 @@
 <script setup>
 // 질문과 답변 화면. prototype-site의 peekThread()와 같은 흐름이다. 질문은 패널 아래 입력창이나 보드 우클릭 메뉴에서 들어온다.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useMeetingReplay } from '../replay/meetingReplay.js'
 import { sourceGroups, useAsk } from './ask.js'
+import { matchDeletedCards } from './lostIdeas.js'
+import LostIdeaCards from './LostIdeaCards.vue'
 import PeekSources from './PeekSources.vue'
 import PeekStatus from './PeekStatus.vue'
 
@@ -11,6 +14,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['busy'])
 const ask = useAsk(props.meetingId)
+const replay = useMeetingReplay(props.meetingId)
 const describeSource = inject('peekDescribeSource')
 const root = ref(null)
 // 다시 시도는 마지막으로 실패한 질문에만 둔다.
@@ -35,6 +39,8 @@ onBeforeUnmount(() => emit('busy', false))
       <p class="peek-q">{{ item.question }}</p>
       <template v-if="item.status === 'done'">
         <p class="peek-a">{{ item.answer.answer }}</p>
+        <LostIdeaCards v-if="item.answer.deletedItems?.length" :meeting-id="meetingId" :time-of="timeOf"
+          :items="matchDeletedCards(item.answer.deletedItems, replay.events)" :show-why="false" />
         <PeekSources v-if="item.answer.sources?.length" :meeting-id="meetingId" :time-of="timeOf"
           :groups="sourceGroups(item.answer.sources, describeSource)" />
         <p v-if="item.answer.status === 'NOT_FOUND'" class="peek-guide">회의 채팅이나 보드에 나온 말로 물어보면 더 잘 찾아요.</p>

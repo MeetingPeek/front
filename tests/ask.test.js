@@ -5,7 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} }
 const { useAuthStore } = await import('../src/auth/store.js')
 const { tourEntries, usePeek } = await import('../src/peek/store.js')
-const { commandView, elementNumber, sourceGroups, useAsk, whyQuestion } = await import('../src/peek/ask.js')
+const { commandView, elementNumber, sourceGroups, useAsk, whyDeletedQuestion, whyQuestion } = await import('../src/peek/ask.js')
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
 const reply = (status, answer, sources = []) => json({ answer, status, untilSeq: 9, limited: false, sources })
@@ -121,4 +121,20 @@ test('요소 종류와 내용에 맞는 질문을 만들고 임시 ID는 번호�
   assert.equal(whyQuestion({ type: 'table' }), '이 표는 왜 이렇게 됐어?')
   assert.equal(elementNumber('42'), 42)
   assert.equal(elementNumber('3f2a1b4c-0000-4000-8000-000000000000'), null)
+})
+
+test('지운 목록 전체를 달라는 말만 버린 아이디어 화면으로 옮긴다', () => {
+  for (const text of [
+    '버린 아이디어 찾아줘', '아까 버린 거 보여줘', '지운 메모 찾아줘', '삭제한 아이디어 목록', '아까 버린 아이디어 찾아줘',
+    '이 회의에서 지운 것들 다 보여 줘.', '버린 아이디어',
+  ]) assert.equal(commandView(text), 'lost-ideas', text)
+  for (const text of [
+    '로그인 관련해서 버린 거 찾아줘', '카카오 지운 메모 찾아줘', '아까 뭐 지웠어?', '지운 메모 중에 카카오 찾아줘', '지호가 지운 메모 보여줘',
+    '버린 아이디어 있어?', '지운 메모 왜 지웠는지 알려줘',
+  ]) assert.equal(commandView(text), null, text)
+})
+
+test('지운 이유 질문은 글이 있으면 글로, 표와 화살표는 종류로 부른다', () => {
+  assert.equal(whyDeletedQuestion({ type: 'memo', label: '카카오 로그인' }), '‘카카오 로그인’ 메모는 왜 지웠어?')
+  assert.equal(whyDeletedQuestion({ type: 'table', label: '이름 · 지호' }), '이 표는 왜 지웠어?')
 })

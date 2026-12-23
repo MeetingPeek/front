@@ -55,6 +55,17 @@
 .peek-body .peek-q:first-child{margin-top:0}
 .peek-a{margin:0;line-height:1.6;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
 .peek-body .peek-a ~ .peek-guide{margin-top:4px}
+.lost-card{display:flex;gap:12px;align-items:center;margin-top:12px}
+.lost-memo{display:grid;place-items:center;box-sizing:border-box;width:78px;min-height:72px;flex:none;padding:6px;border:2px dashed var(--ink);border-radius:11px;
+  font-size:12px;font-weight:800;line-height:1.4;text-align:center;rotate:-3deg;opacity:.85}
+.lost-memo span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;max-width:100%;overflow:hidden;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
+.lost-info{flex:1;min-width:0}
+.lost-info p{font-size:13px;word-break:keep-all;overflow-wrap:anywhere}
+.lost-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;align-items:center}
+.canvas-page .lost-actions button{gap:4px;padding:3px 8px;font-size:12px}
+.canvas-page .lost-actions button:disabled{opacity:.45;cursor:default;transform:none}
+.lost-actions svg{width:13px;height:13px}
+.peek-body .lost-note:not(:empty){margin-top:10px}
 .peek-ask{position:relative;z-index:1;flex:none;display:flex;align-items:center;gap:6px;margin:8px 12px 12px;padding:4px 4px 4px 12px;
   border:1px solid var(--line-strong);border-radius:12px;background:white}
 .peek-ask:has(input:focus-visible){border-color:var(--ink);outline:2px solid var(--focus);outline-offset:1px}

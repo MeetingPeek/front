@@ -7,6 +7,7 @@
 // icon: 24x24 선 그림의 path, note(peek): 메뉴에서 제목 아래에 보일 설명
 import AskView from './AskView.vue'
 import CatchUpView from './CatchUpView.vue'
+import LostIdeasView from './LostIdeasView.vue'
 import MeetingSummaryView from './MeetingSummaryView.vue'
 
 export const VIEWS = [
@@ -33,6 +34,13 @@ export const VIEWS = [
     note: () => '회의 결론과 담당자별 할 일을 정리해요',
     component: MeetingSummaryView,
     props: { mode: 'minutes' },
+  },
+  {
+    id: 'lost-ideas',
+    title: '버린 아이디어',
+    icon: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6m4-6v6',
+    note: () => '지운 메모를 찾아 다시 가져와요',
+    component: LostIdeasView,
   },
   { id: 'ask', title: '질문', hidden: true, component: AskView },
 ]
