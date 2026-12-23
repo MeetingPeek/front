@@ -12,6 +12,7 @@ globalThis.sessionStorage = {
 const { agentColors, agentName, inviteLetter, isMyMessage, josa, SERVICES, stackAgents } = await import('../src/agent/agents.js')
 const { useMeetingAgents } = await import('../src/agent/store.js')
 const { createAgentSession } = await import('../src/agent/session.js')
+const { answerLoginCheck, loggedInElsewhere } = await import('../src/agent/loginCheck.js')
 const { useAuthStore } = await import('../src/auth/store.js')
 const { useNotificationStore } = await import('../src/app/notifications.js')
 const { authGuard } = await import('../src/auth/routes.js')
@@ -328,4 +329,26 @@ test('전송 결과를 모르면 같은 ID로 다시 보내 두 번 올라가지
   assert.equal(sent[0].content, '제안이요')
   assert.equal(sent[0].clientMessageId, sent[1].clientMessageId)
   session.close()
+})
+
+test('다른 탭에 사람이 로그인해 있으면 1회용 토큰을 쓰지 않고 막는다', async t => {
+  let loggedIn = false
+  t.after(answerLoginCheck(() => loggedIn))
+  assert.equal(await loggedInElsewhere(50), false)
+  loggedIn = true
+  const session = createAgentSession({ inviteToken: 'mpa_a', userToken: null, humanElsewhere: () => loggedInElsewhere(1000) })
+  await session.start()
+  assert.equal(session.state.value, 'blocked')
+  assert.equal(calls.length, 0)
+})
+
+test('전송이 403이면 읽기 전용은 안내하고, 주인이 회의에서 빠졌으면 닫는다', async () => {
+  const session = await enter()
+  routes['POST /api/agent/messages'] = () => [403, { code: 'AGENT_READ_ONLY', message: '읽기 전용 초대입니다.' }]
+  await session.send('안녕')
+  assert.equal(session.state.value, 'open')
+  assert.equal(session.sendError.value, '읽기 전용 초대입니다.')
+  routes['POST /api/agent/messages'] = () => [403, { code: 'AGENT_FORBIDDEN', message: '권한이 없습니다.' }]
+  await session.send('안녕')
+  assert.equal(session.state.value, 'closed')
 })

@@ -5,6 +5,8 @@ import { createPinia } from 'pinia'
 import { createRouter, createWebHistory, RouterView } from 'vue-router'
 import FriendsView from './friend/FriendsView.vue'
 import { authRoutes, installAuthGuard } from './auth/routes.js'
+import { useAuthStore } from './auth/store.js'
+import { answerLoginCheck } from './agent/loginCheck.js'
 import { useNotificationStore } from './app/notifications.js'
 
 const workspaceView = () => import('./chat/WorkspaceView.vue')
@@ -34,4 +36,7 @@ const app = createApp(RouterView).use(createPinia())
 installAuthGuard(router)
 // 로그인한 동안 친구·초대 실시간 알림을 받습니다. 어느 화면에 있든 배지가 바로 바뀝니다.
 useNotificationStore().start()
+// 다른 탭에서 열린 에이전트 링크가 이 브라우저에 사람이 로그인해 있는지 물으면 대답합니다.
+const auth = useAuthStore()
+answerLoginCheck(() => auth.isLoggedIn)
 app.use(router).mount('#app')

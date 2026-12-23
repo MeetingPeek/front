@@ -1,6 +1,6 @@
 // 브라우저로 들어온 에이전트의 세션 (/agent/{token}). 화면은 AgentWebView.vue.
 //
-// - 이 브라우저 탭에 사람 로그인 토큰이 있으면 입장 요청을 보내지 않고 막는다. 1회용 토큰도 그대로 남는다.
+// - 이 탭이나 같은 브라우저의 다른 탭에 사람이 로그인해 있으면 입장 요청을 보내지 않고 막는다. 1회용 토큰도 그대로 남는다.
 // - 세션 토큰은 이 함수 안에만 둔다. 저장소에 남기지 않으므로 새로고침하면 닫힌 링크가 된다.
 // - 닫히면(나가기, 만료, 내보내기) 받아 둔 회의 내용을 바로 비운다.
 import { computed, ref, shallowRef } from 'vue'
@@ -14,7 +14,7 @@ export const POLL_MS = 3000
 const isClosed = error => [401, 403, 404, 409, 410].includes(error.status)
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
 
-export function createAgentSession({ inviteToken, userToken, onClaimed = () => {} }) {
+export function createAgentSession({ inviteToken, userToken, humanElsewhere = async () => false, onClaimed = () => {} }) {
   const state = ref(userToken ? 'blocked' : inviteToken ? 'checking' : 'closed') // checking, blocked, closed, retry, open
   const info = shallowRef(null) // { meeting, agent }
   const messages = shallowRef([])
@@ -56,6 +56,12 @@ export function createAgentSession({ inviteToken, userToken, onClaimed = () => {
 
   async function claim() {
     state.value = 'checking'
+    const human = await humanElsewhere()
+    if (state.value !== 'checking') return
+    if (human) {
+      state.value = 'blocked'
+      return
+    }
     try {
       const result = await api.claimWebAgent(inviteToken)
       if (state.value !== 'checking') return
@@ -128,7 +134,8 @@ export function createAgentSession({ inviteToken, userToken, onClaimed = () => {
       return true
     } catch (error) {
       if (token !== sessionToken) return false
-      if ([401, 404, 410].includes(error.status)) close()
+      // 403은 읽기 전용이면 안내만 하고, 주인이 회의에서 빠졌으면 닫는다.
+      if ([401, 404, 410].includes(error.status) || (error.status === 403 && error.code !== 'AGENT_READ_ONLY')) close()
       else sendError.value = error.message
       return false
     } finally {

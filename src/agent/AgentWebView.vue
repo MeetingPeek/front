@@ -8,6 +8,7 @@ import ChatIcon from '../chat/ChatIcon.vue'
 import AgentAvatar from './AgentAvatar.vue'
 import AgentScene from './AgentScene.vue'
 import { AGENT_MESSAGE_LIMIT, agentName } from './agents.js'
+import { loggedInElsewhere } from './loginCheck.js'
 import { createAgentSession } from './session.js'
 import '../chat/chat.css'
 import './agent.css'
@@ -15,6 +16,7 @@ import './agent.css'
 const session = createAgentSession({
   inviteToken: useRoute().params.token,
   userToken: useAuthStore().token,
+  humanElsewhere: loggedInElsewhere,
   // 한 번 쓴 토큰이 주소창과 방문 기록에 남지 않게 지운다.
   onClaimed: () => window.history.replaceState(null, '', '/agent'),
 })
