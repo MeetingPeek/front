@@ -6,7 +6,7 @@ import { useLiveCanvas } from './live.js'
 import { useAuthStore } from '../auth/store.js'
 import { defaultsFor } from './schema.js'
 import { arrowHead, diamondPoints, isWriting, textStyle } from './render.js'
-import { TOOL_BY_KEY } from './tools.js'
+import { TOOL_BY_KEY, canLock, toolAfterCreate } from './tools.js'
 import { COLOR_NAMES, STYLE_OPTIONS, TEXT_SIZES, commonValue, styleChanges } from './style.js'
 import { createUndoHistory, stepFor } from './undo.js'
 import { COLORS } from './schema.js'
@@ -266,6 +266,26 @@ const tool = ref('select')
 // 고른 요소들(여러 개 선택). 크기 손잡이는 하나만 골랐을 때만 나온다.
 const sel = ref([])
 const selectedId = computed(() => (sel.value.length === 1 ? sel.value[0] : null))
+// 도구를 고르면 고정은 풀린다. 다른 도구를 드는 동안에는 고른 것이 보이지 않으므로 선택도 내려놓는다.
+const toolLocked = ref(false)
+function pickTool(id) {
+  tool.value = id
+  toolLocked.value = false
+  if (id !== 'select') sel.value = []
+}
+function lockTool(id = tool.value) {
+  if (!canLock(id)) return
+  const on = !(tool.value === id && toolLocked.value)
+  pickTool(id)
+  toolLocked.value = on
+}
+// 도형과 화살표는 만든 뒤 바로 옮기거나 고칠 수 있게 선택 도구로 돌아가 그것을 고른다.
+function afterCreate(id = null) {
+  const next = toolAfterCreate(tool.value, toolLocked.value)
+  if (next === tool.value) return
+  pickTool(next)
+  sel.value = id ? [id] : []
+}
 const isSelected = id => sel.value.some(x => rid(x) === id)
 const board = ref(null)
 const editor = ref(null)
@@ -432,8 +452,7 @@ function saveTable(layout) {
     const id = newId()
     create({ id, type: 'table', x: draft.x, y: draft.y,
       width: sumTracks(layout.columnWidths), height: sumTracks(layout.rowHeights), ...layout })
-    sel.value = [id]
-    tool.value = 'select'
+    afterCreate(id)
   } else {
     const changes = tableChanges(draft, target, layout)
     if (Object.keys(changes).length) edit({ kind: 'update', id: target.id, changes, baseVersion: target.version })
@@ -584,6 +603,7 @@ function onPointerDown(e) {
     case 'text':
       if (el && isWriting(el)) editExisting(el)
       else editNew(tool.value, p)
+      afterCreate()
       return
     case 'table':
       editTable(el?.type === 'table' ? el : null, p)
@@ -704,11 +724,14 @@ function onPointerUp() {
     const round = v => Math.round(v * 10) / 10
     const arrow = arrowFromPoints(newId(), [round(f.x0), round(f.y0)], [round(f.x1), round(f.y1)])
     create({ ...arrow, startLink: f.startLink ?? null, endLink: f.endLink ?? null })
+    afterCreate(arrow.id)
   } else if (box) {
     // 거의 끌지 않았으면 클릭한 자리에 기본 크기로 만든다.
     const small = box.width < 5 && box.height < 5
     const shape = small ? { x: box.x, y: box.y, ...SIZE.shape } : box
-    create({ id: newId(), type: f.type, ...roundBox(shape) })
+    const id = newId()
+    create({ id, type: f.type, ...roundBox(shape) })
+    afterCreate(id)
   }
 }
 
@@ -775,7 +798,7 @@ function onKeydown(e) {
     e.preventDefault()
     if (past.value) return replay.select(pastList.value.map(el => el.id))
     commitEdit()
-    tool.value = 'select'
+    pickTool('select')
     sel.value = list.value.map(el => el.id)
     return
   }
@@ -794,7 +817,10 @@ function onKeydown(e) {
     e.preventDefault()
     return eraseAll(sel.value.map(rid))
   }
+  // Esc: 그리던 도형은 버리고 선택 도구로 돌아간다. 펜 획은 이미 실시간으로 보였으므로 그대로 남긴다.
   if (e.key === 'Escape') {
+    if (draft.value && draft.value.type !== 'stroke') draft.value = null
+    pickTool('select')
     sel.value = []
     return
   }
@@ -803,8 +829,10 @@ function onKeydown(e) {
     e.preventDefault()
     return moveLayer(e.key === ']' ? 'front' : 'back')
   }
+  // Q: 지금 도구를 고정하거나 푼다
+  if (e.key.toLowerCase() === 'q') return lockTool()
   const next = TOOL_BY_KEY[e.key.toLowerCase()]
-  if (next) tool.value = next
+  if (next) pickTool(next)
 }
 
 // 과거 시점으로 가면 쓰던 메모는 저장하고, 끌던 것과 선택은 내려놓는다.
@@ -824,12 +852,12 @@ function restore() {
   const picked = pastList.value.filter(el => replay.selectedIds.includes(el.id))
     .map(el => (el.type === 'arrow' ? { ...el, startLink: null, endLink: null } : el))
   if (!picked.length) return
-  const created = stacked(picked).map(el => restoredElement(el, { newId, exists: Boolean(els.value[el.id]) }))
+  const copies = stacked(picked).map(el => restoredElement(el, { newId, exists: Boolean(els.value[el.id]) }))
   menu.value = null
   replay.goLive()
-  created.forEach(create)
-  tool.value = 'select'
-  sel.value = created.map(el => el.id)
+  copies.forEach(create)
+  pickTool('select')
+  sel.value = copies.map(el => el.id)
 }
 
 // 우클릭 메뉴(프로토타입과 같다): 과거 보드는 "현재로 가져오기", 실시간 보드는 "변경 이력 보기", "맨 앞으로", "맨 뒤로", "삭제".
@@ -846,7 +874,7 @@ function onContextMenu(e) {
   } else {
     if (!els.value[id]) return
     commitEdit()
-    tool.value = 'select'
+    pickTool('select')
     if (!isSelected(id)) sel.value = [id]
     menu.value = { x: p.x, y: p.y, ids: sel.value.map(rid), kind: 'live' }
   }
@@ -911,7 +939,11 @@ const KEYS_HELP = [
     ['Ctrl / Shift + 클릭', '여러 개 선택'],
     ['Shift + 드래그', '범위 선택'],
     ['Ctrl + A', '전체 선택'],
-    ['Esc', '선택 해제'],
+    ['Esc', '선택 해제, 선택 도구로'],
+  ] },
+  { title: '그리기', keys: [
+    ['Q', '도구 고정해 이어 그리기'],
+    ['Alt + 화살표 끌기', '도형에 안 붙이기'],
   ] },
   { title: '편집', keys: [
     ['드래그', '옮기기'],
@@ -921,7 +953,6 @@ const KEYS_HELP = [
     ['Delete', '삭제'],
     ['우클릭', '이력, 순서, 삭제'],
     ['] / [', '맨 앞으로 / 맨 뒤로'],
-    ['Alt + 화살표 끌기', '도형에 안 붙이기'],
   ] },
   { title: '화면', keys: [
     ['빈 곳 드래그, 휠', '이동'],
@@ -960,7 +991,7 @@ const keyParts = k => k.split(/\s*([+/,])\s*/).map(w => ({ w, sep: /^[+,/]$/.tes
         <b>{{ stamp }}<small>읽기 전용</small></b>
         <button type="button" class="primary" @click="replay.goLive()">현재로 돌아가기</button>
       </div>
-      <CanvasToolbar v-else v-model="tool" />
+      <CanvasToolbar v-else :tool="tool" :locked="toolLocked" @pick="pickTool" @lock="lockTool" />
       <div v-if="styleBar" class="style-bar" role="toolbar" aria-label="색과 글씨 크기" @pointerdown.stop>
         <div v-if="styleBar.fill !== undefined" class="swatches" role="group" aria-label="배경색">
           <span class="swatch-label" aria-hidden="true">배경</span>

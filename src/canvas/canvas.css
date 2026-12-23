@@ -22,7 +22,8 @@
 /* 떠 있는 도구 막대 */
 .tools{position:absolute;z-index:2;top:22px;left:50%;translate:-50% 0;display:flex;gap:6px;padding:6px;white-space:nowrap;
   border:var(--edge);box-shadow:var(--shadow);background:white;border-radius:15px}
-.tools button{min-width:40px;height:40px}
+.tools button{position:relative;min-width:40px;height:40px}
+.tools .tool-lock{position:absolute;right:-6px;bottom:-6px;padding:2px;border:1.5px solid var(--ink);border-radius:50%;background:white}
 .tools button.active{background:var(--sun);border:var(--edge);padding:6px}
 .tools button:last-child:not(.primary){border-left:1px solid var(--line-strong);border-radius:0 8px 8px 0}
 
