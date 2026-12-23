@@ -3,12 +3,15 @@ import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
 
 // 브라우저 sessionStorage 대신 쓰는 메모리 저장소. 스토어를 import하기 전에 준비합니다.
+const fakeStorage = map => ({
+  getItem: k => (map.has(k) ? map.get(k) : null),
+  setItem: (k, v) => map.set(k, String(v)),
+  removeItem: k => map.delete(k),
+})
 const memory = new Map()
-globalThis.sessionStorage = {
-  getItem: k => (memory.has(k) ? memory.get(k) : null),
-  setItem: (k, v) => memory.set(k, String(v)),
-  removeItem: k => memory.delete(k),
-}
+const kept = new Map()
+globalThis.sessionStorage = fakeStorage(memory)
+Object.defineProperty(globalThis, 'localStorage', { value: fakeStorage(kept), configurable: true, writable: true })
 
 const { ApiError, request } = await import('../src/http.js')
 const { useAuthStore, safePath } = await import('../src/auth/store.js')
@@ -35,7 +38,7 @@ function freshStore() {
   return useAuthStore()
 }
 
-beforeEach(() => memory.clear())
+beforeEach(() => { memory.clear(); kept.clear() })
 
 test('성공 응답은 데이터를, 204는 null을, 실패는 code와 message를 담은 ApiError를 준다', async () => {
   serve({
@@ -71,6 +74,55 @@ test('로그인하면 토큰을 저장하고 /me로 사용자를 확인한다', 
   assert.equal(calls[1].auth, 'Bearer jwt-1')
   assert.equal(auth.isLoggedIn, true)
   assert.equal(sessionStorage.getItem('meetingpeek.token'), 'jwt-1')
+})
+
+test('로그인 유지를 고르면 탭을 닫아도 남고, 로그아웃하면 지운다', async () => {
+  serve({ 'POST /api/user/login': [200, TOKEN], 'GET /api/user/me': [200, ME], 'POST /api/user/logout': [204] })
+  await freshStore().login({ loginId: 'jiho', password: 'pw' }, true)
+  assert.equal(kept.get('meetingpeek.token'), 'jwt-1')
+  assert.equal(memory.has('meetingpeek.token'), false)
+
+  memory.clear() // 탭을 닫았다가 다시 연 상태
+  const reopened = freshStore()
+  await reopened.restore()
+  assert.equal(reopened.isLoggedIn, true)
+  await reopened.logout()
+  assert.equal(kept.size, 0)
+})
+
+test('구글 로그인도 로그인 유지 선택을 따르고, 고르지 않으면 이 탭에만 둔다', async () => {
+  serve({ 'POST /api/user/login/google/exchange': [200, TOKEN], 'GET /api/user/me': [200, ME] })
+  const auth = freshStore()
+  auth.rememberKeep(true)
+  await auth.exchangeGoogle()
+  assert.equal(kept.get('meetingpeek.token'), 'jwt-1')
+  auth.rememberKeep(false)
+  await auth.exchangeGoogle()
+  assert.equal(kept.size, 0)
+  assert.equal(memory.get('meetingpeek.token'), 'jwt-1')
+})
+
+test('만료된 탭을 정리해도 다른 탭이 새로 저장한 로그인은 남긴다', () => {
+  kept.set('meetingpeek.token', 'old')
+  const auth = freshStore()
+  kept.set('meetingpeek.token', 'new')
+  auth.clear()
+  assert.equal(kept.get('meetingpeek.token'), 'new')
+})
+
+test('localStorage를 쓸 수 없으면 이 탭에만 로그인한다', async () => {
+  serve({ 'POST /api/user/login': [200, TOKEN], 'GET /api/user/me': [200, ME] })
+  const original = globalThis.localStorage
+  const blocked = () => { throw new Error('blocked') }
+  globalThis.localStorage = { getItem: blocked, setItem: blocked, removeItem: blocked }
+  try {
+    const auth = freshStore()
+    await auth.login({ loginId: 'jiho', password: 'pw' }, true)
+    assert.equal(auth.isLoggedIn, true)
+    assert.equal(memory.get('meetingpeek.token'), 'jwt-1')
+  } finally {
+    globalThis.localStorage = original
+  }
 })
 
 test('가입과 구글 교환도 같은 방식으로 로그인 상태가 된다', async () => {

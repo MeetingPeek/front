@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from './store.js'
 import { useAuthForm } from './form.js'
 import { googleStartUrl } from './api.js'
+import { cleanLoginId, cleanPassword, signupProblem } from './rules.js'
 import AuthField from './AuthField.vue'
 import GoogleButton from './GoogleButton.vue'
 import './auth.css'
@@ -14,16 +15,11 @@ const auth = useAuthStore()
 const router = useRouter()
 const { values, error, errorCode, isInvalid, formEl, blanks, submit } = useAuthForm(['loginId', 'password', 'nickname'])
 
-// back 검증과 같은 기준: 빈칸 불가, 아이디 64자, 닉네임 100자, 비밀번호 UTF-8 72바이트
-const bytes = s => new TextEncoder().encode(s).length
-
 const onSubmit = () => submit(
   () => {
     const blank = blanks()
     if (blank.length) return ['빈 칸을 모두 채워 주세요.', blank]
-    if (values.loginId.trim().length > 64) return ['아이디는 64자까지 쓸 수 있어요.', ['loginId']]
-    if (bytes(values.password) > 72) return ['비밀번호가 너무 길어요.', ['password']]
-    if (values.nickname.trim().length > 100) return ['닉네임은 100자까지 쓸 수 있어요.', ['nickname']]
+    return signupProblem(values)
   },
   async () => {
     await auth.signup({ ...values })
@@ -43,8 +39,8 @@ function googleAgain() {
       <h1>거의 다 됐어요!</h1>
       <p>구글 인증이 끝났어요.<br>앞으로 쓸 아이디와 비밀번호를 정해 주세요.</p>
       <form ref="formEl" class="login-card" novalidate @submit.prevent="onSubmit">
-        <AuthField v-model="values.loginId" name="loginId" label="아이디" autocomplete="username" :invalid="isInvalid('loginId')" />
-        <AuthField v-model="values.password" name="password" label="비밀번호" type="password" autocomplete="new-password" :invalid="isInvalid('password')" />
+        <AuthField v-model="values.loginId" name="loginId" label="아이디" autocomplete="username" placeholder="영문, 숫자, 특수문자 4~20자" :clean="cleanLoginId" :invalid="isInvalid('loginId')" />
+        <AuthField v-model="values.password" name="password" label="비밀번호" type="password" autocomplete="new-password" placeholder="영문, 숫자, 특수문자 8자 이상" :clean="cleanPassword" :invalid="isInvalid('password')" />
         <AuthField v-model="values.nickname" name="nickname" label="닉네임" autocomplete="nickname" placeholder="팀원에게 보이는 이름" :invalid="isInvalid('nickname')" />
         <p class="form-error" role="alert">{{ error }}</p>
         <button class="primary" :disabled="auth.busy">{{ auth.busy ? '가입 중…' : '가입 완료' }}</button>

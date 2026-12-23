@@ -1,0 +1,34 @@
+// 아이디와 비밀번호 입력 규칙. 새 규칙은 가입에만 적용하고, 로그인은 예전 규칙으로 만든 계정도 들어올 수 있게 둡니다.
+// 화면 검증은 안내용이라 우회할 수 있습니다. 같은 규칙을 back 가입 API에서도 검사해야 합니다.
+const HANGUL = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]/
+const NOT_ASCII = /[^\x21-\x7e]/g // 영문, 숫자, 특수문자를 뺀 나머지(공백 포함)
+
+// 입력칸 정리 함수는 { value: 남길 값, hint: 칸 아래 안내 }를 돌려줍니다.
+export function cleanPassword(raw) {
+  const value = raw.replace(NOT_ASCII, '')
+  let hint = ''
+  if (HANGUL.test(raw)) hint = '한글은 쓸 수 없어요. 영어로 입력해 주세요.'
+  else if (/[^\x21-\x7e\s]/.test(raw)) hint = '영문, 숫자, 특수문자만 쓸 수 있어요.'
+  else if (value !== raw) hint = '공백은 쓸 수 없어서 뺐어요.'
+  return { value, hint }
+}
+
+// 대소문자만 다른 아이디가 생기지 않게 소문자로 맞춥니다.
+export function cleanLoginId(raw) {
+  const { value, hint } = cleanPassword(raw)
+  return { value: value.toLowerCase(), hint }
+}
+
+const keyboardHint = raw => (HANGUL.test(raw) ? '한글이 입력됐어요. 영어라면 한/영 키를 확인해 주세요.' : '')
+
+export const checkLoginId = raw => ({ value: raw.replace(/\s/g, ''), hint: keyboardHint(raw) })
+// 비밀번호는 공백을 넣어 가입한 계정이 있을 수 있어 고치지 않습니다.
+export const checkPassword = raw => ({ value: raw, hint: keyboardHint(raw) })
+
+// 가입 폼 검증. 문제가 있으면 [message, fields]를 돌려줍니다.
+export function signupProblem({ loginId, password, nickname }) {
+  if (loginId.length < 4 || loginId.length > 20) return ['아이디는 4~20자로 정해 주세요.', ['loginId']]
+  if (password.length < 8) return ['비밀번호는 8자 이상으로 정해 주세요.', ['password']]
+  if (password.length > 72) return ['비밀번호는 72자까지 쓸 수 있어요.', ['password']]
+  if (nickname.trim().length > 100) return ['닉네임은 100자까지 쓸 수 있어요.', ['nickname']]
+}
