@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useDirectChatStore, directChatLocation, directChatName } from '../chat/direct.js'
 import { nameSlide } from './railName.js'
+import { hasUnreadActivity } from '../chat/rooms.js'
 import './chat-rail.css'
 
 defineProps({
@@ -9,6 +10,7 @@ defineProps({
   selectedRoomId: { type: Number, default: null },
 })
 
+const emit = defineEmits(['workspace-open'])
 const direct = useDirectChatStore()
 const palettes = ['tile-sun', 'tile-sky', 'tile-mint', 'tile-pink']
 // 안 읽은 메시지가 있으면 읽어 주는 이름에도 넣는다.
@@ -52,8 +54,12 @@ onMounted(() => {
         <RouterLink v-for="(room, index) in rooms" :key="room.chatroomId"
           :to="{ name: 'workspace-chat', params: { id: room.chatroomId } }"
           class="rail-item" :class="{ selected: selectedRoomId === room.chatroomId }"
-          :aria-label="room.name" :title="expanded ? undefined : room.name" v-on="slideOn">
-          <span class="workspace-tile" :class="palettes[index % palettes.length]">{{ initials(room.name) }}</span>
+          :aria-label="hasUnreadActivity(room) ? room.name + ', 새 활동' : room.name"
+          :title="expanded ? undefined : room.name" v-on="slideOn" @click="emit('workspace-open', room.chatroomId)">
+          <span class="workspace-tile" :class="palettes[index % palettes.length]">
+            {{ initials(room.name) }}
+            <span v-if="hasUnreadActivity(room)" class="rail-activity-dot" aria-hidden="true"></span>
+          </span>
           <span v-if="expanded" class="rail-name"><span>{{ room.name }}</span></span>
         </RouterLink>
         <slot name="workspaceAction" :expanded="expanded" />
