@@ -1,7 +1,9 @@
 // 브라우저로 들어온 에이전트의 세션 (/agent/{token}). 화면은 AgentWebView.vue.
 //
-// - 이 탭이나 같은 브라우저의 다른 탭에 사람이 로그인해 있으면 입장 요청을 보내지 않고 막는다. 1회용 토큰도 그대로 남는다.
-// - 세션 토큰은 이 함수 안에만 둔다. 저장소에 남기지 않으므로 새로고침하면 닫힌 링크가 된다.
+// - 이 탭이나 같은 브라우저의 다른 탭에 사람이 로그인해 있으면 입장 요청을 보내지 않고 막는다. 먼저 들어와 있던 에이전트의 세션도 끊기지 않는다.
+// - 세션 토큰은 이 함수 안에만 둔다. 저장소에 남기지 않으므로 새로고침하면 초대 링크를 다시 열어야 한다.
+// - 같은 링크로 다시 들어오면 앞 세션은 401로 끝난다. 서로 끊는 일이 되풀이되지 않게 자동으로 다시 입장하지 않는다.
+// - 나가기(/leave)는 링크까지 끝내므로 버튼을 눌렀을 때만 부른다. 화면을 닫거나 새로고침할 때는 부르지 않는다.
 // - 닫히면(나가기, 만료, 내보내기) 받아 둔 회의 내용을 바로 비운다.
 import { computed, ref, shallowRef } from 'vue'
 import { elementFromApi, toOp } from '../canvas/events.js'
@@ -16,6 +18,7 @@ const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => 
 
 export function createAgentSession({ inviteToken, userToken, humanElsewhere = async () => false, onClaimed = () => {} }) {
   const state = ref(userToken ? 'blocked' : inviteToken ? 'checking' : 'closed') // checking, blocked, closed, retry, open
+  const closedBy = ref('missing') // 닫힌 이유: missing(주소에 토큰 없음), link(입장 거절), session(참여 중 끊김), left(나가기)
   const info = shallowRef(null) // { meeting, agent }
   const messages = shallowRef([])
   const board = shallowRef({ elements: {}, order: [] })
@@ -32,7 +35,8 @@ export function createAgentSession({ inviteToken, userToken, humanElsewhere = as
     .map(el => (el.cells ? el.cells.map(row => row.join(' | ')).join('\n') : el.text ?? '').trim())
     .filter(Boolean))
 
-  function close() {
+  function close(reason) {
+    closedBy.value = reason
     clearTimeout(timer)
     sessionToken = null
     info.value = null
@@ -78,9 +82,9 @@ export function createAgentSession({ inviteToken, userToken, humanElsewhere = as
       state.value = 'open'
       schedule()
     } catch (error) {
-      // 잠깐의 연결 문제나 서버 오류로 1회용 초대를 버리지 않게 다시 시도할 수 있게 둔다.
+      // 잠깐의 연결 문제나 서버 오류면 다시 시도할 수 있게 둔다.
       if (error.status === 0 || error.status >= 500) state.value = 'retry'
-      else close()
+      else close('link')
     }
   }
 
@@ -104,7 +108,7 @@ export function createAgentSession({ inviteToken, userToken, humanElsewhere = as
       connected.value = true
     } catch (error) {
       if (token !== sessionToken) return
-      if (isClosed(error)) return close()
+      if (isClosed(error)) return close('session')
       connected.value = false
     }
     if (sessionToken) schedule()
@@ -135,7 +139,7 @@ export function createAgentSession({ inviteToken, userToken, humanElsewhere = as
     } catch (error) {
       if (token !== sessionToken) return false
       // 403은 읽기 전용이면 안내만 하고, 주인이 회의에서 빠졌으면 닫는다.
-      if ([401, 404, 410].includes(error.status) || (error.status === 403 && error.code !== 'AGENT_READ_ONLY')) close()
+      if ([401, 404, 410].includes(error.status) || (error.status === 403 && error.code !== 'AGENT_READ_ONLY')) close('session')
       else sendError.value = error.message
       return false
     } finally {
@@ -146,7 +150,7 @@ export function createAgentSession({ inviteToken, userToken, humanElsewhere = as
   // 화면은 응답을 기다리지 않고 바로 닫는다.
   async function leave() {
     const token = sessionToken
-    close()
+    close('left')
     if (token) await api.leaveAgent(token).catch(() => {})
   }
 
@@ -155,5 +159,5 @@ export function createAgentSession({ inviteToken, userToken, humanElsewhere = as
     return state.value === 'checking' ? claim() : Promise.resolve()
   }
 
-  return { state, info, messages, boardTexts, connected, sending, sendError, start, claim, poll, send, leave, close }
+  return { state, closedBy, info, messages, boardTexts, connected, sending, sendError, start, claim, poll, send, leave, close }
 }

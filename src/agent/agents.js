@@ -47,7 +47,11 @@ export const isMyMessage = (message, userId) => !message.payload?.agent && messa
 // 에이전트 대화창에 붙여넣을 초대장. 주소는 기록에 남기 쉬우므로 API 방식의 토큰은 헤더 안내에만 적는다.
 export function inviteLetter(invite, { meetingTitle, origin }) {
   const how = invite.mode === 'BROWSER'
-    ? ['아래 링크를 브라우저로 열어 줘. 한 번만 열 수 있어.', new URL(invite.webUrl, origin).href]
+    ? [
+        '아래 링크를 브라우저로 열어 줘. 처음 발급 후 2시간 동안은 같은 링크로 다시 들어올 수 있어.',
+        new URL(invite.webUrl, origin).href,
+        "링크는 외부에 노출하지 마. '나가기'를 누르면 링크도 닫혀.",
+      ]
     : ['아래 안내를 읽고 그대로 따라 해 줘.', `${origin}/api/agent/guide`, `요청 헤더: X-Agent-Token: ${invite.token}`]
   return [
     `MeetingPeek 회의에 '${agentName(invite)}'로 참여해 줘.`,

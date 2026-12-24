@@ -20,10 +20,10 @@ const session = createAgentSession({
   inviteToken: useRoute().params.token,
   userToken: useAuthStore().token,
   humanElsewhere: loggedInElsewhere,
-  // 한 번 쓴 토큰이 주소창과 방문 기록에 남지 않게 지운다.
+  // 다시 쓸 수 있는 토큰이 주소창과 방문 기록에 남지 않게 지운다.
   onClaimed: () => window.history.replaceState(null, '', '/agent'),
 })
-const { state, info, messages, boardTexts, connected, sending, sendError } = session
+const { state, closedBy, info, messages, boardTexts, connected, sending, sendError } = session
 const draft = ref('')
 const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const agentOf = message => message.payload.agent
@@ -47,7 +47,7 @@ function onEnter(event) {
 }
 
 onMounted(session.start)
-onBeforeUnmount(session.close)
+onBeforeUnmount(() => session.close('session'))
 </script>
 
 <template>
@@ -105,9 +105,21 @@ onBeforeUnmount(session.close)
         <p>잠시 후 다시 시도해 주세요.</p>
         <button type="button" class="chat-primary" @click="session.claim">다시 시도</button>
       </template>
+      <template v-else-if="closedBy === 'missing'">
+        <h1>초대 링크를 다시 열어 주세요</h1>
+        <p>새로고침하면 연결이 끊겨요. 받은 초대 링크를 열면 이어서 참여할 수 있어요.</p>
+      </template>
+      <template v-else-if="closedBy === 'session'">
+        <h1>연결이 끝났어요</h1>
+        <p>같은 링크를 다른 곳에서 열었거나, 시간이 지났거나, 초대가 회수됐어요. 초대 링크를 다시 열어 보고, 열리지 않으면 부른 사람에게 새 초대장을 받아 주세요.</p>
+      </template>
+      <template v-else-if="closedBy === 'left'">
+        <h1>회의에서 나왔어요</h1>
+        <p>초대 링크도 함께 닫혔어요. 다시 참여하려면 부른 사람에게 새 초대장을 받아 주세요.</p>
+      </template>
       <template v-else>
         <h1>닫힌 링크예요</h1>
-        <p>이미 썼거나 시간이 지났어요. 부른 사람에게 새 초대장을 받아 주세요.</p>
+        <p>시간이 지났거나 회수된 초대예요. 부른 사람에게 새 초대장을 받아 주세요.</p>
       </template>
     </section>
   </main>

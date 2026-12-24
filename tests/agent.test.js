@@ -91,6 +91,8 @@ test('웹 링크 초대장에는 서버가 준 링크를 적고, 읽기 전용�
   const invite = agent(1, '피클', { mode: 'BROWSER', readOnly: true, token: 'mpa_a', webUrl: '/agent/mpa_a' })
   const letter = inviteLetter(invite, { meetingTitle: '', origin: 'https://peek.test' })
   assert.match(letter, /^https:\/\/peek\.test\/agent\/mpa_a$/m)
+  assert.match(letter, /2시간 동안은 같은 링크로 다시/)
+  assert.match(letter, /외부에 노출하지 마/)
   assert.match(letter, /읽기만/)
   assert.doesNotMatch(letter, /X-Agent-Token|회의: |부탁할 일/)
 })
@@ -189,11 +191,11 @@ test('들어오지 않은 채 기한이 지난 초대는 알림이 없어도 목
   const { store } = openMeeting([])
   await store.start()
   routes['POST /api/meetings/7/agents'] = () => [201, agent(1, '피클', {
-    status: 'PENDING', joinedAt: null, mode: 'BROWSER', claimExpiresAt: '2026-12-23T01:05:00Z', expiresAt: '2026-12-23T03:00:00Z',
+    status: 'PENDING', joinedAt: null, mode: 'BROWSER', claimExpiresAt: '2026-12-23T03:00:00Z', expiresAt: '2026-12-23T03:00:00Z',
   })]
   await store.invite({})
   const before = calls.length
-  t.mock.timers.tick(5 * 60000)
+  t.mock.timers.tick(2 * 60 * 60000)
   assert.equal(calls.length, before)
   t.mock.timers.tick(1000)
   await new Promise(resolve => setImmediate(resolve))
@@ -254,15 +256,32 @@ test('사람 로그인 토큰이 있으면 입장 요청 없이 막는다', asyn
   assert.equal(calls.length, 0)
 })
 
-test('토큰이 없거나 이미 쓴 링크는 닫힌 화면, 연결 문제면 다시 시도할 수 있다', async () => {
-  assert.equal(createAgentSession({ inviteToken: '', userToken: null }).state.value, 'closed')
+test('토큰이 없거나 끝난 링크는 닫힌 화면, 연결 문제면 다시 시도할 수 있다', async () => {
+  const empty = createAgentSession({ inviteToken: '', userToken: null })
+  assert.deepEqual([empty.state.value, empty.closedBy.value], ['closed', 'missing'])
   const session = createAgentSession({ inviteToken: 'mpa_a', userToken: null })
   routes[CLAIM] = () => [503, null]
   await session.start()
   assert.equal(session.state.value, 'retry')
-  routes[CLAIM] = () => [410, { code: 'AGENT_TOKEN_USED', message: '이미 썼어요' }]
+  routes[CLAIM] = () => [410, { code: 'AGENT_CLAIM_EXPIRED', message: '입장 기한이 지났습니다.' }]
   await session.claim()
-  assert.equal(session.state.value, 'closed')
+  assert.deepEqual([session.state.value, session.closedBy.value], ['closed', 'link'])
+})
+
+test('같은 링크로 다시 들어오면 새 세션으로 이어지고, 앞 세션은 401을 받고 조회를 멈춘다', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const first = await enter()
+  const second = await enter()
+  assert.equal(second.state.value, 'open')
+  routes[EVENTS] = () => [401, { code: 'AGENT_INVALID_TOKEN', message: '유효하지 않은 인증입니다.' }]
+  await first.poll()
+  assert.deepEqual([first.state.value, first.closedBy.value], ['closed', 'session'])
+  second.close()
+  const before = calls.length
+  t.mock.timers.tick(60000)
+  await first.poll()
+  assert.equal(calls.length, before, '다시 입장하거나 더 묻지 않는다')
+  assert.ok(calls.every(c => c.route !== 'POST /api/agent/leave'))
 })
 
 test('에이전트 요청에는 X-Agent-Token만 보내고 세션 토큰은 저장소에 남기지 않는다', async () => {
@@ -297,7 +316,7 @@ test('나가면 응답을 기다리지 않고 닫히고 대화가 사라진다. 
   const polling = session.poll()
   await new Promise(resolve => setImmediate(resolve))
   const leaving = session.leave()
-  assert.equal(session.state.value, 'closed')
+  assert.deepEqual([session.state.value, session.closedBy.value], ['closed', 'left'])
   release()
   await Promise.all([polling, leaving])
   assert.equal(session.messages.value.length, 0)
@@ -311,7 +330,7 @@ test('내보내졌거나 만료되면 닫고, 잠깐 끊기면 화면을 두고 
   await session.poll()
   assert.equal(session.state.value, 'open')
   assert.equal(session.connected.value, false)
-  routes[EVENTS] = () => [401, { code: 'UNAUTHORIZED', message: '끝났어요' }]
+  routes[EVENTS] = () => [401, { code: 'AGENT_INVALID_TOKEN', message: '끝났어요' }]
   await session.poll()
   assert.equal(session.state.value, 'closed')
   assert.equal(session.info.value, null)
@@ -331,7 +350,7 @@ test('전송 결과를 모르면 같은 ID로 다시 보내 두 번 올라가지
   session.close()
 })
 
-test('다른 탭에 사람이 로그인해 있으면 1회용 토큰을 쓰지 않고 막는다', async t => {
+test('다른 탭에 사람이 로그인해 있으면 입장 요청 없이 막는다', async t => {
   let loggedIn = false
   t.after(answerLoginCheck(() => loggedIn))
   assert.equal(await loggedInElsewhere(50), false)
