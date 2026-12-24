@@ -5,6 +5,9 @@ import { ApiError } from '../http.js'
 const FIELDS_BY_CODE = {
   INVALID_CREDENTIALS: ['loginId', 'password'],
   LOGIN_ID_ALREADY_EXISTS: ['loginId'],
+  LOGIN_ID_RESERVED: ['loginId'],
+  NICKNAME_RESERVED: ['nickname'],
+  GOOGLE_ALREADY_LINKED: ['loginId'],
   INVALID_CURRENT_PASSWORD: ['currentPassword'],
 }
 export const fieldsFor = code => FIELDS_BY_CODE[code] ?? []

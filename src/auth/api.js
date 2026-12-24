@@ -10,9 +10,20 @@ export function login({ loginId, password }) {
   return request('/api/user/login', { method: 'POST', body: { loginId, password } })
 }
 
-// 가입 세션 쿠키(signupSession)가 있어야 합니다. 없거나 10분이 지나면 SIGNUP_SESSION_INVALID.
-export function signup({ loginId, password, nickname }) {
-  return request('/api/user/signup', { method: 'POST', body: { loginId, password, nickname } })
+// 아이디로 가입. 구글 인증이 필요 없습니다.
+export function signupLocal({ loginId, password, nickname }) {
+  return request('/api/user/signup/local', { method: 'POST', body: { loginId, password, nickname } })
+}
+
+// 구글로 가입. 비밀번호는 없습니다.
+// 아래 두 요청은 가입 세션 쿠키(signupSession)가 있어야 합니다. 없거나 10분이 지나면 SIGNUP_SESSION_INVALID.
+export function signupGoogle({ loginId, nickname }) {
+  return request('/api/user/signup', { method: 'POST', body: { loginId, nickname } })
+}
+
+// 이미 있는 아이디 계정에 방금 인증한 구글을 연결하고 로그인합니다. 다른 구글이 연결돼 있으면 409 GOOGLE_ALREADY_LINKED.
+export function linkGoogle({ loginId, password }) {
+  return request('/api/user/login/google/link', { method: 'POST', body: { loginId, password } })
 }
 
 // 기존 회원이 구글 인증 후 /auth/callback에서 한 번 호출합니다. 세션 유효 시간은 60초입니다.
@@ -20,7 +31,7 @@ export function exchangeGoogle() {
   return request('/api/user/login/google/exchange', { method: 'POST' })
 }
 
-// { userId, loginId, nickname }
+// { userId, loginId, nickname, hasPassword }. 구글로만 가입한 회원은 hasPassword가 false입니다.
 export function me(token) {
   return request('/api/user/me', { token })
 }

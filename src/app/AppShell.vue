@@ -211,7 +211,7 @@ const friendLabel = () => (notification.badgeCount ? `친구, 받은 요청 ${no
       <template v-else>
         <div class="profile-actions">
           <button type="button" class="outline" data-edit="nickname" :disabled="auth.busy" @click="edit('nickname')">닉네임 변경</button>
-          <button type="button" class="outline" data-edit="password" :disabled="auth.busy" @click="edit('password')">비밀번호 변경</button>
+          <button v-if="auth.hasPassword" type="button" class="outline" data-edit="password" :disabled="auth.busy" @click="edit('password')">비밀번호 변경</button>
         </div>
         <RouterLink :to="{ name: 'tour' }" class="outline tour-link">체험 모아보기</RouterLink>
         <button type="button" class="outline" :disabled="auth.busy" @click="logout">

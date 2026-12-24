@@ -30,6 +30,8 @@ export const useAuthStore = defineStore('auth', {
   }),
   getters: {
     isLoggedIn: s => !!s.token && !!s.user,
+    // 구글로만 가입한 회원은 바꿀 비밀번호가 없습니다. hasPassword를 보내지 않는 예전 back에서는 있다고 봅니다.
+    hasPassword: s => s.user?.hasPassword !== false,
     // 화면에 보여 줄 내 이름. 원래 닉네임(user.nickname)은 닉네임 변경 창에서만 씁니다.
     displayName: s => displayNickname(s.user?.nickname, s.user?.loginId),
   },
@@ -71,8 +73,14 @@ export const useAuthStore = defineStore('auth', {
     login(form, keep = false) {
       return this.run(async () => this.accept(await api.login(form), keep))
     },
-    signup(form) {
-      return this.run(async () => this.accept(await api.signup(form), this.keepChoice()))
+    signupLocal(form) {
+      return this.run(async () => this.accept(await api.signupLocal(form), this.keepChoice()))
+    },
+    signupGoogle(form) {
+      return this.run(async () => this.accept(await api.signupGoogle(form), this.keepChoice()))
+    },
+    linkGoogle(form) {
+      return this.run(async () => this.accept(await api.linkGoogle(form), this.keepChoice()))
     },
     exchangeGoogle() {
       return this.run(async () => this.accept(await api.exchangeGoogle(), this.keepChoice()))

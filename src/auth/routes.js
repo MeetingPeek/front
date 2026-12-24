@@ -4,6 +4,7 @@ import { useAuthStore } from './store.js'
 // /signup과 /auth/callback은 back이 구글 인증 뒤 돌려보내는 주소라서 경로를 바꾸면 back과 함께 바꿔야 합니다.
 export const authRoutes = [
   { path: '/login', name: 'login', component: () => import('./LoginView.vue'), meta: { guest: true } },
+  { path: '/signup/id', name: 'signup-id', component: () => import('./IdSignupView.vue'), meta: { guest: true } },
   { path: '/signup', name: 'signup', component: () => import('./SignupView.vue'), meta: { guest: true } },
   { path: '/auth/callback', name: 'auth-callback', component: () => import('./AuthCallbackView.vue'), meta: { guest: true } },
 ]

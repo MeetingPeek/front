@@ -41,7 +41,9 @@
 .form-error:empty{display:none}
 .or{display:flex;align-items:center;gap:var(--s3);width:100%;color:var(--muted);font-size:12px}
 .or:before,.or:after{content:'';flex:1;height:1px;background:var(--line)}
-.welcome .google{width:100%;padding:var(--s3)}
+.welcome .google,.welcome .wide{width:100%;padding:var(--s3)}
+.signup-choice{display:grid;gap:var(--s3);width:100%}
+.auth .notice{font-size:12px;font-weight:600;color:var(--muted)}
 .welcome .google b{font:800 16px/1 var(--font);color:#4285f4}
 
 .scene{display:block;width:min(200px,100%);overflow:visible}

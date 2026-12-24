@@ -125,15 +125,39 @@ test('localStorage를 쓸 수 없으면 이 탭에만 로그인한다', async ()
   }
 })
 
-test('가입과 구글 교환도 같은 방식으로 로그인 상태가 된다', async () => {
-  serve({ 'POST /api/user/signup': [201, TOKEN], 'POST /api/user/login/google/exchange': [200, TOKEN], 'GET /api/user/me': [200, ME] })
-  const a = freshStore()
-  await a.signup({ loginId: 'jiho', password: 'pw', nickname: '지호' })
-  assert.equal(a.user.nickname, '지호')
-  const b = freshStore()
-  b.clear()
-  await b.exchangeGoogle()
-  assert.equal(b.isLoggedIn, true)
+test('두 가입과 구글 연결, 구글 교환은 정해진 값만 보내고 모두 로그인 상태가 된다', async () => {
+  const form = { loginId: 'jiho', password: 'abcd1234', confirmPassword: 'abcd1234', nickname: '지호' }
+  const cases = [
+    ['signupLocal', '/api/user/signup/local', { loginId: 'jiho', password: 'abcd1234', nickname: '지호' }],
+    ['signupGoogle', '/api/user/signup', { loginId: 'jiho', nickname: '지호' }],
+    ['linkGoogle', '/api/user/login/google/link', { loginId: 'jiho', password: 'abcd1234' }],
+    ['exchangeGoogle', '/api/user/login/google/exchange', undefined],
+  ]
+  for (const [action, path, body] of cases) {
+    memory.clear()
+    serve({ [`POST ${path}`]: [200, TOKEN], 'GET /api/user/me': [200, ME] })
+    const auth = freshStore()
+    await auth[action](form)
+    assert.equal(calls[0].path, path)
+    assert.deepEqual(calls[0].body, body)
+    assert.equal(auth.isLoggedIn, true)
+  }
+})
+
+test('구글 연결이 거절되면 로그인하지 않고 오류를 넘긴다', async () => {
+  serve({ 'POST /api/user/login/google/link': [409, { code: 'GOOGLE_ALREADY_LINKED', message: '이미 다른 구글 계정이 연결돼 있어요.' }] })
+  const auth = freshStore()
+  await assert.rejects(auth.linkGoogle({ loginId: 'jiho', password: 'pw' }), e => e.code === 'GOOGLE_ALREADY_LINKED')
+  assert.equal(auth.isLoggedIn, false)
+  assert.equal(auth.busy, false)
+})
+
+test('비밀번호가 없다고 알려 준 회원만 비밀번호 변경을 숨긴다', () => {
+  const auth = freshStore()
+  auth.user = { ...ME }
+  assert.equal(auth.hasPassword, true)
+  auth.user = { ...ME, hasPassword: false }
+  assert.equal(auth.hasPassword, false)
 })
 
 test('/me가 실패하면 받은 토큰도 버린다', async () => {

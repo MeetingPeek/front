@@ -39,10 +39,26 @@ export function nicknameProblem(nickname) {
   if (nickname.trim().length > 100) return ['닉네임은 100자까지 쓸 수 있어요.', ['nickname']]
 }
 
-// 가입 폼 검증. 문제가 있으면 [message, fields]를 돌려줍니다.
-export function signupProblem({ loginId, password, nickname }) {
+function loginIdProblem(loginId) {
   if (loginId.length < 4 || loginId.length > 20) return ['아이디는 4~20자로 정해 주세요.', ['loginId']]
-  return passwordProblem(password, 'password') ?? nicknameProblem(nickname)
+}
+
+// 아이디 가입 폼 검증. 문제가 있으면 [message, fields]를 돌려줍니다.
+export function signupProblem({ loginId, password, confirmPassword, nickname }) {
+  const problem = loginIdProblem(loginId) ?? passwordProblem(password, 'password')
+  if (problem) return problem
+  if (password !== confirmPassword) return ['비밀번호가 서로 달라요. 다시 확인해 주세요.', ['confirmPassword']]
+  return nicknameProblem(nickname)
+}
+
+// 구글 가입 폼 검증. 비밀번호는 받지 않습니다.
+export function googleSignupProblem({ loginId, nickname }) {
+  return nicknameProblem(nickname) ?? loginIdProblem(loginId)
+}
+
+// 구글 가입에서 미리 채워 주는 아이디. 이메일을 짐작할 수 없게 구글 정보는 쓰지 않습니다.
+export function suggestLoginId() {
+  return `peek${100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000}`
 }
 
 // 비밀번호 변경 폼 검증. 현재 비밀번호는 예전 규칙으로 만들었을 수 있어 비었는지만 봅니다.

@@ -1,5 +1,5 @@
 <script setup>
-// 가입은 구글로만 받고, 가입 후에는 아이디/비밀번호와 구글 둘 다로 로그인합니다 (12.11 결정).
+// 가입은 구글이나 아이디 중 하나로 합니다 (12.24 결정). 아이디 가입은 IdSignupView로 보냅니다.
 // 구글 버튼은 신규와 기존 회원 모두 같은 주소로 보냅니다. 신규면 back이 /signup으로 이어 줍니다.
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -16,7 +16,7 @@ import './auth.css'
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
-const { values, error, errorCode, isInvalid, formEl, blanks, submit, fail } = useAuthForm(['loginId', 'password'])
+const { values, error, isInvalid, formEl, blanks, submit, fail } = useAuthForm(['loginId', 'password'])
 
 const keep = ref(false)
 
@@ -32,6 +32,11 @@ const onSubmit = () => submit(
     router.replace(next())
   },
 )
+
+function onSignup() {
+  auth.rememberKeep(keep.value)
+  router.push({ name: 'signup-id', query: next() === '/' ? {} : { redirect: next() } })
+}
 
 function onGoogle() {
   auth.rememberRedirect(next())
@@ -63,9 +68,9 @@ onMounted(() => {
         </form>
       </div>
       <div class="or">또는</div>
-      <!-- 비밀번호를 여러 번 틀리면 back이 GOOGLE_LOGIN_REQUIRED를 보냅니다. 구글로 로그인하면 풀립니다. -->
-      <GoogleButton :label="errorCode === 'GOOGLE_LOGIN_REQUIRED' ? '구글로 본인 확인하기' : undefined" :disabled="auth.busy" @click="onGoogle" />
-      <small>처음이라면 구글로 계속하면 가입 화면으로 이어져요.</small>
+      <GoogleButton :disabled="auth.busy" @click="onGoogle" />
+      <button type="button" class="outline wide" :disabled="auth.busy" @click="onSignup">아이디로 회원가입</button>
+      <small>처음이라면 둘 중 편한 방법으로 가입하세요.</small>
     </article>
   </main>
 </template>
