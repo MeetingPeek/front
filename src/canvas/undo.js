@@ -4,6 +4,7 @@
 //   - 되돌리기도 새 조작(생성, 수정, 삭제)으로 보낸다. 서버 기록을 지우지 않으니 복기와 변경 이력이 그대로 맞다.
 //   - 내가 바꾼 뒤 다른 사람이 같은 속성을 또 바꿨으면 그 요소는 되돌리지 않는다(남의 작업을 덮지 않는다).
 //   - 지운 요소를 되살리면 서버가 새 번호를 준다. 그 뒤 기록은 옛 번호를 새 번호로 바꿔 읽는다(alias).
+//     원본 번호(restoredFrom)를 함께 보내 변경 이력이 이어지게 한다. 원본의 마지막 순번은 서버가 채운다.
 import { SCHEMA, clone } from './schema.js'
 
 export const UNDO_LIMIT = 50
@@ -47,7 +48,10 @@ export function inverseOf(step, lookup, newId) {
   if (step.kind === 'delete') {
     if (el) return { skipped: 'changed' }
     const id = newId()
-    return { op: { kind: 'create', element: { ...clone(step.element), id } }, alias: [step.id, id] }
+    return {
+      op: { kind: 'create', element: { ...clone(step.element), id }, restoredFrom: { elementId: step.id } },
+      alias: [step.id, id],
+    }
   }
   return { skipped: 'gone' }
 }

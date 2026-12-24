@@ -97,7 +97,10 @@ test('만들기 되돌리기는 일반 삭제와 구분하고, 실패해서 요�
 
   const deleted = stepFor(op, element)
   assert.deepEqual(inverseOf(deleted, () => element, () => 'new'), { skipped: 'changed' })
-  assert.equal(inverseOf(deleted, () => undefined, () => 'new').op.kind, 'create')
+  const revived = inverseOf(deleted, () => undefined, () => 'new').op
+  assert.equal(revived.kind, 'create')
+  // 원본의 마지막 순번은 서버가 채우므로 번호만 보낸다.
+  assert.deepEqual(revived.restoredFrom, { elementId: 'm' })
 })
 
 test('새 조작을 하면 다시 실행할 것들은 사라지고, 기록은 정한 개수까지만 남는다', () => {

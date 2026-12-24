@@ -35,7 +35,11 @@ export function createOutbox({ send, newOpId }) {
       const data = wireLinks(props)
       for (const k of LINKS) if (data[k] === null) delete data[k]
       if (!data.z) delete data.z // 기본값은 보내지 않는다
-      return { type: 'ELEMENT_CREATE', clientOperationId: opId, elementType: API_TYPE[type], data }
+      const body = { type: 'ELEMENT_CREATE', clientOperationId: opId, elementType: API_TYPE[type], data }
+      // 되살린 요소의 출처. 원본이 서버 번호를 받지 못했으면 출처 없이 만든다.
+      const source = op.restoredFrom && resolveId(op.restoredFrom.elementId)
+      if (isServerId(source)) body.restoredFrom = { ...op.restoredFrom, elementId: Number(source) }
+      return body
     }
     const id = resolveId(op.id)
     if (!isServerId(id)) return null // 아직 생성 확인을 받지 못한 요소

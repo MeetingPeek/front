@@ -173,6 +173,22 @@ test('함께 고른 화살표의 삭제 응답을 받은 뒤 도형 삭제를 �
   assert.equal(outbox.hasPendingDelete, false)
 })
 
+test('되살린 요소는 출처를 서버 번호로 보내고, 일반 생성에는 출처가 없다', () => {
+  const { server, sent, outbox } = setup()
+  outbox.setConnected(true)
+  outbox.push(memo('tmp-1'))
+  const created = server.accept(sent[0])
+  outbox.ack(created)
+  outbox.push({ ...memo('tmp-2'), restoredFrom: { elementId: 'tmp-1' } })
+  outbox.push({ ...memo('tmp-3'), restoredFrom: { elementId: '31', seq: 40 } })
+  outbox.push({ ...memo('tmp-4'), restoredFrom: { elementId: 'unsaved' } })
+  assert.equal('restoredFrom' in sent[0], false)
+  assert.deepEqual(sent[1].restoredFrom, { elementId: created.event.el })
+  assert.deepEqual(sent[2].restoredFrom, { elementId: 31, seq: 40 })
+  assert.equal('restoredFrom' in sent[3], false)
+  assert.equal('restoredFrom' in sent[1].data, false)
+})
+
 test('생성이 실패하면 그 요소에 딸린 확정 전 편집도 함께 뺀다', () => {
   const { sent, outbox, view } = setup()
   outbox.setConnected(true)

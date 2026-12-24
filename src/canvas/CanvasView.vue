@@ -113,6 +113,9 @@ const arrowsFirst = (a, b) => Number(lookup(b)?.type === 'arrow') - Number(looku
 // 새 요소는 늘 맨 앞에 만든다.
 const onTop = element => ({ ...element, z: topZ(list.value) })
 const create = element => edit({ kind: 'create', element: onTop(element) })
+// 과거 요소를 되살린다. seq는 가져온 시점의 회의 순번이다(back docs/canvas.md "복원 출처 기록").
+const createFrom = (element, elementId, seq) =>
+  edit({ kind: 'create', element: onTop(element), restoredFrom: { elementId, seq } })
 const undoNotice = ref('')
 let undoNoticeTimer
 function showUndoNotice(text) {
@@ -199,13 +202,13 @@ provide('peekMemo', {
 // 피크의 버린 아이디어: 지운 요소를 현재 보드에 새 요소로 만든다. 붙었던 도형과의 연결은 되살리지 않는다(restore와 같다).
 provide('peekRestore', {
   canRestore: computed(() => live?.status.value === 'live'),
-  restoreDeleted({ el: elementId, payload }) {
+  restoreDeleted({ el: elementId, payload, seq }) {
     if (live?.status.value !== 'live' || !payload?.before) return false
     const el = elementFromApi({ elementId, type: payload.before.type, data: payload.before.data })
     if (el.type === 'arrow') el.startLink = el.endLink = null
     const copy = restoredElement(el, { newId, exists: Boolean(els.value[el.id]) })
     if (past.value) replay.goLive()
-    create(copy)
+    createFrom(copy, elementId, seq)
     pickTool('select')
     sel.value = [copy.id]
     goTo({ x: copy.x + (copy.width ?? 0) / 2, y: copy.y + (copy.height ?? 0) / 2 })
@@ -1058,10 +1061,12 @@ function restore() {
   const picked = pastList.value.filter(el => replay.selectedIds.includes(el.id))
     .map(el => (el.type === 'arrow' ? { ...el, startLink: null, endLink: null } : el))
   if (!picked.length) return
-  const copies = stacked(picked).map(el => restoredElement(el, { newId, exists: Boolean(els.value[el.id]) }))
+  const sources = stacked(picked)
+  const copies = sources.map(el => restoredElement(el, { newId, exists: Boolean(els.value[el.id]) }))
+  const seq = replay.pos
   menu.value = null
   replay.goLive()
-  copies.forEach(create)
+  copies.forEach((copy, i) => createFrom(copy, sources[i].id, seq))
   pickTool('select')
   sel.value = copies.map(el => el.id)
 }
