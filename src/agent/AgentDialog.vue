@@ -40,10 +40,10 @@ const letter = computed(() => (current.value?.token
   ? inviteLetter(current.value, { meetingTitle: props.meetingTitle, origin: location.origin }) : ''))
 const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const limitText = computed(() => {
-  const { mode, claimExpiresAt, expiresAt } = current.value
-  const until = mode === 'BROWSER' ? claimExpiresAt : expiresAt
-  const by = until ? timeFormat.format(new Date(until)) + '까지 ' : ''
-  return mode === 'BROWSER' ? `${by}한 번만 열 수 있어요.` : `이 회의에서만 ${by}쓸 수 있어요.`
+  const { mode, expiresAt } = current.value
+  const until = expiresAt ? timeFormat.format(new Date(expiresAt)) + '까지' : ''
+  if (mode !== 'BROWSER') return `이 회의에서만 ${until && until + ' '}쓸 수 있어요.`
+  return `처음 발급 후 2시간 동안${until && `(${until})`} 다시 들어올 수 있어요. 링크가 있으면 누구나 열 수 있으니 외부에 노출하지 마세요. 언제든 회수할 수 있어요.`
 })
 const title = computed(() => ({
   list: 'AI 에이전트',
