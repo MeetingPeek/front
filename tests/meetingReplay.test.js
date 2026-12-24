@@ -233,6 +233,26 @@ test('변경 이력은 그 요소를 바꾼 이벤트만 시간순으로, 설명
   assert.equal(describe(null), '시작')
 })
 
+test('되살린 요소의 변경 이력은 원본의 가져온 시점까지 이어진다', () => {
+  const event = (seq, type, el, payload = {}) => ({ seq, type, who: 5, el, payload, at: at(seq) })
+  const events = [
+    event(1, 'ELEMENT_CREATE', 31, memo(10, '안건')),
+    event(2, 'ELEMENT_UPDATE', 31),
+    event(3, 'ELEMENT_CREATE', 32, { ...memo(34, '안건'), restoredFrom: { elementId: 31, seq: 2 } }),
+    event(4, 'ELEMENT_UPDATE', 31), // 가져온 뒤 원본에 생긴 변경
+    event(5, 'ELEMENT_DELETE', 32),
+    event(6, 'ELEMENT_CREATE', 33, { ...memo(34, '안건'), restoredFrom: { elementId: 32, seq: 5 } }),
+    event(7, 'ELEMENT_UPDATE', 33),
+  ]
+  assert.deepEqual(historyOf(events, '33').map(e => e.seq), [1, 2, 3, 5, 6, 7])
+  assert.deepEqual(historyOf(events, '31').map(e => e.seq), [1, 2, 4])
+  const { kind } = describer(events, () => '지호')
+  assert.deepEqual([kind(events[0]), kind(events[2])], ['메모 추가', '메모 복원'])
+  // 출처가 자기보다 뒤를 가리키는 잘못된 기록에도 멈춘다.
+  const broken = [event(1, 'ELEMENT_CREATE', 40, { ...memo(0, ''), restoredFrom: { elementId: 40, seq: 1 } })]
+  assert.deepEqual(historyOf(broken, 40).map(e => e.seq), [1])
+})
+
 test('과거 요소를 가져올 때는 새 ID로 만들고, 현재 보드에 아직 있으면 비켜 놓는다', () => {
   const el = { id: '31', type: 'memo', version: 3, x: 50, y: 40, width: 176, height: 156, text: '가입 화면', fill: 'yellow' }
   const fresh = restoredElement(el, { newId: () => 'new-1' })

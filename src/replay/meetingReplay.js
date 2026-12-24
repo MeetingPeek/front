@@ -58,13 +58,27 @@ const TYPE_NAME = { MEMO: '메모', NOTE: '메모', TEXT: '텍스트', TABLE: '�
 export function describer(events, nameOf) {
   // 요소 종류는 만든 이벤트에만 있으므로 요소 번호로 찾아 둔다.
   const typeOf = Object.fromEntries(events.filter(e => e.type === 'ELEMENT_CREATE').map(e => [e.el, e.payload?.type]))
-  const kind = e => (e.type === 'CHAT' ? '채팅' : `${TYPE_NAME[typeOf[e.el]] ?? '요소'} ${KIND[e.type] ?? ''}`.trim())
+  const action = e => (e.type === 'ELEMENT_CREATE' && e.payload?.restoredFrom ? '복원' : KIND[e.type] ?? '')
+  const kind = e => (e.type === 'CHAT' ? '채팅' : `${TYPE_NAME[typeOf[e.el]] ?? '요소'} ${action(e)}`.trim())
   const who = e => (e.payload?.agent ? shortAgentName(e.payload.agent) : shortName(nameOf(e.who)))
   return { kind, describe: e => (e ? `${who(e)} ${kind(e)}` : '시작') }
 }
 
-// 한 요소의 변경 이력: 그 요소를 바꾼 이벤트들(오래된 것부터)
-export const historyOf = (events, id) => events.filter(e => e.el != null && String(e.el) === String(id))
+// 한 요소의 변경 이력: 그 요소를 바꾼 이벤트들(오래된 것부터).
+// 되살린 요소면 원본의 이력을 가져온 시점(restoredFrom.seq)까지 앞에 잇는다. 그 뒤 원본에 생긴 변경은 이 요소의 이력이 아니다.
+export function historyOf(events, id) {
+  const history = []
+  let source = { elementId: id, seq: Infinity }
+  while (source) {
+    const { elementId, seq } = source
+    const own = events.filter(e => e.el != null && String(e.el) === String(elementId) && e.seq <= seq)
+    history.unshift(...own)
+    const from = own.find(e => e.type === 'ELEMENT_CREATE')?.payload?.restoredFrom
+    // 원본은 늘 앞선 순번이다. 맞지 않는 기록이면 더 따라가지 않는다.
+    source = from && from.seq < own[0].seq ? from : null
+  }
+  return history
+}
 
 export const useMeetingReplay = meetingId => defineStore('replay:meeting:' + meetingId, () => {
   const auth = useAuthStore()
