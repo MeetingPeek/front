@@ -8,7 +8,7 @@ import { defaultsFor } from './schema.js'
 import { arrowHead, diamondPoints, isWriting, textStyle } from './render.js'
 import { TOOL_BY_KEY, canLock, toolAfterCreate } from './tools.js'
 import { COLOR_NAMES, STYLE_OPTIONS, TEXT_SIZES, commonValue, styleChanges } from './style.js'
-import { createUndoHistory, stepFor } from './undo.js'
+import { UNDO_LIMIT, createUndoHistory, stepFor } from './undo.js'
 import { COLORS } from './schema.js'
 import { enterFullscreen, exitFullscreen, fullscreen, syncFullscreen } from './fullscreen.js'
 import { handlesFor, resizeChanges } from './geometry.js'
@@ -85,7 +85,7 @@ const rid = id => (live && id != null ? live.resolveId(id) : id)
 
 // --- 되돌리기 (undo.js) ---
 // 사용자가 한 조작은 edit로 보내 기록한다. 한 번의 동작(여러 개 옮기기 등)에서 나온 조작은 한 묶음이다.
-const undoHistory = createUndoHistory()
+const undoHistory = createUndoHistory(UNDO_LIMIT, rid)
 // 되돌리기는 화면에 맞춘 화살표가 아니라 저장된 값으로 비교한다.
 const lookup = id => saved.value.elements[rid(id)]
 let pendingSteps = null

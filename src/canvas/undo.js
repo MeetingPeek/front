@@ -5,6 +5,8 @@
 //   - 내가 바꾼 뒤 다른 사람이 같은 속성을 또 바꿨으면 그 요소는 되돌리지 않는다(남의 작업을 덮지 않는다).
 //   - 지운 요소를 되살리면 서버가 새 번호를 준다. 그 뒤 기록은 옛 번호를 새 번호로 바꿔 읽는다(alias).
 //     원본 번호(restoredFrom)를 함께 보내 변경 이력이 이어지게 한다. 원본의 마지막 순번은 서버가 채운다.
+//     화살표 연결 속 도형 번호도 같이 바꾸고, 보드에 없는 도형과의 연결은 끊는다.
+import { LINKS, mapLinks } from './links.js'
 import { SCHEMA, clone } from './schema.js'
 
 export const UNDO_LIMIT = 50
@@ -56,18 +58,34 @@ export function inverseOf(step, lookup, newId) {
   return { skipped: 'gone' }
 }
 
-export function createUndoHistory(limit = UNDO_LIMIT) {
+// rid(id)는 임시 ID를 서버 번호로 바꾼다. 기록에는 임시 ID가, 화살표 연결에는 서버 번호가 남아 있을 수 있어 alias는 둘 다로 찾는다.
+export function createUndoHistory(limit = UNDO_LIMIT, rid = id => id) {
   const undos = []
   const redos = []
   const alias = new Map()
   const trim = list => { while (list.length > limit) list.shift() }
   const resolve = id => {
+    id = String(id)
     const seen = new Set()
-    while (alias.has(id) && !seen.has(id)) {
+    while (!seen.has(id)) {
       seen.add(id)
-      id = alias.get(id)
+      id = alias.get(id) ?? alias.get(String(rid(id))) ?? id
     }
     return id
+  }
+  const current = id => rid(resolve(id))
+  // 역조작 속 화살표 연결을 지금 있는 도형(이 묶음에서 되살리는 도형 포함)으로 맞춘다. 없는 도형과의 연결은 끊는다.
+  function relink(ops, lookup) {
+    const revived = new Set(ops.filter(op => op.kind === 'create').map(op => op.element.id))
+    const toId = id => {
+      const now = current(id)
+      return revived.has(now) || lookup(now) ? now : null
+    }
+    return ops.map(op => {
+      if (op.kind === 'create') return { ...op, element: mapLinks(op.element, toId) }
+      if (op.kind === 'update') return { ...op, changes: mapLinks(op.changes, toId) }
+      return op
+    })
   }
   return {
     resolve,
@@ -85,15 +103,24 @@ export function createUndoHistory(limit = UNDO_LIMIT) {
       const ops = []
       const skipped = []
       for (const step of [...entry].reverse()) {
-        const result = inverseOf({ ...step, id: resolve(step.id) }, lookup, newId)
+        const now = { ...step, id: resolve(step.id) }
+        if (step.kind === 'update') now.after = mapLinks(step.after, current)
+        const result = inverseOf(now, lookup, newId)
         if (!result.op) {
           skipped.push(result.skipped)
           continue
         }
         ops.push(result.op)
-        if (result.alias) alias.set(...result.alias)
+        if (result.alias) {
+          const [from, to] = result.alias
+          alias.set(from, to)
+          alias.set(String(rid(from)), to)
+        }
       }
-      return { entry, ops, skipped }
+      // 붙은 화살표는 도형보다 나중에 만든다. 보내는 쪽(outbox.js)이 먼저 만든 도형의 서버 번호만 기다려 주기 때문이다.
+      const linked = op => op.kind === 'create' && LINKS.some(k => op.element[k])
+      const ordered = [...ops.filter(op => !linked(op)), ...ops.filter(linked)]
+      return { entry, ops: relink(ordered, lookup), skipped }
     },
     // 꺼낸 묶음을 그대로 되돌려 놓는다(지금은 보낼 수 없을 때).
     giveBack(direction, entry) {
